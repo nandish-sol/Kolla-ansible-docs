@@ -1,0 +1,1522 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kolla-Ansible Jinja2 Architecture â€” Deep Dive</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;600&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c10;
+  --bg2: #0f1117;
+  --bg3: #151820;
+  --bg4: #1c2030;
+  --border: #252a38;
+  --border2: #2e3448;
+  --text: #c9d1e0;
+  --text2: #8892a4;
+  --text3: #5a6478;
+  --accent: #4f9eff;
+  --accent2: #7c5cfc;
+  --green: #3dd68c;
+  --yellow: #f0c040;
+  --red: #f05060;
+  --orange: #f07840;
+  --cyan: #38d4d4;
+  --pink: #e05090;
+  --head: #e8ecf4;
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Syne', sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.7}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+
+/* Layout */
+.layout{display:flex;min-height:100vh}
+nav{width:280px;min-width:280px;background:var(--bg2);border-right:1px solid var(--border);position:sticky;top:0;height:100vh;overflow-y:auto;padding:24px 0}
+main{flex:1;max-width:1000px;padding:48px 52px}
+nav::-webkit-scrollbar{width:4px}
+nav::-webkit-scrollbar-track{background:transparent}
+nav::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+
+/* Nav */
+.nav-logo{padding:0 24px 24px;border-bottom:1px solid var(--border);margin-bottom:16px}
+.nav-logo h2{font-size:13px;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.nav-logo p{font-size:11px;color:var(--text3);margin-top:4px;font-family:var(--mono)}
+.nav-section{padding:8px 24px 4px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text3);font-weight:600;margin-top:8px}
+nav ul{list-style:none}
+nav ul li a{display:block;padding:6px 24px;font-size:13px;color:var(--text2);border-left:2px solid transparent;transition:.15s}
+nav ul li a:hover{color:var(--head);border-left-color:var(--accent);background:rgba(79,158,255,.06);text-decoration:none}
+nav ul li a.active{color:var(--accent);border-left-color:var(--accent);background:rgba(79,158,255,.08)}
+
+/* Hero */
+.hero{padding:0 0 48px;border-bottom:1px solid var(--border);margin-bottom:48px}
+.hero-tag{font-family:var(--mono);font-size:11px;color:var(--accent2);letter-spacing:.1em;text-transform:uppercase;margin-bottom:12px}
+.hero h1{font-size:38px;font-weight:800;color:var(--head);line-height:1.2;margin-bottom:16px}
+.hero h1 span{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.hero p{color:var(--text2);max-width:680px;font-size:16px}
+
+/* Sections */
+section{margin-bottom:56px}
+h2.sec{font-size:22px;font-weight:700;color:var(--head);margin-bottom:8px;padding-bottom:12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+h2.sec .tag{font-size:10px;font-family:var(--mono);background:rgba(79,158,255,.12);color:var(--accent);padding:3px 8px;border-radius:4px;text-transform:uppercase;letter-spacing:.08em;font-weight:500}
+h3{font-size:15px;font-weight:700;color:var(--head);margin:24px 0 10px}
+h4{font-size:13px;font-weight:600;color:var(--accent);margin:16px 0 8px;font-family:var(--mono)}
+p{color:var(--text);margin-bottom:12px}
+ul,ol{padding-left:20px;margin-bottom:12px}
+li{color:var(--text);margin-bottom:4px;font-size:14px}
+strong{color:var(--head);font-weight:600}
+
+/* Code */
+pre{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:20px;overflow-x:auto;margin:14px 0;font-family:var(--mono);font-size:12.5px;line-height:1.7;position:relative}
+pre .fn{color:var(--cyan)}
+pre .kw{color:var(--accent2)}
+pre .str{color:var(--green)}
+pre .cm{color:var(--text3)}
+pre .var{color:var(--yellow)}
+pre .op{color:var(--orange)}
+pre .tag-t{color:var(--pink)}
+pre .attr{color:var(--accent)}
+pre .num{color:var(--orange)}
+code{font-family:var(--mono);font-size:12px;background:rgba(79,158,255,.1);color:var(--accent);padding:2px 6px;border-radius:3px}
+.file-label{font-family:var(--mono);font-size:11px;color:var(--text3);margin-bottom:6px;display:flex;align-items:center;gap:6px}
+.file-label::before{content:'ðŸ“„';font-size:12px}
+
+/* Cards */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+.grid3{grid-template-columns:1fr 1fr 1fr}
+.card{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:18px}
+.card h4{margin-top:0;font-size:13px}
+.card p{font-size:13px;margin-bottom:0;color:var(--text2)}
+.card.accent{border-color:rgba(79,158,255,.3);background:rgba(79,158,255,.04)}
+.card.green{border-color:rgba(61,214,140,.3);background:rgba(61,214,140,.04)}
+.card.red{border-color:rgba(240,80,96,.3);background:rgba(240,80,96,.04)}
+.card.yellow{border-color:rgba(240,192,64,.3);background:rgba(240,192,64,.04)}
+.card.purple{border-color:rgba(124,92,252,.3);background:rgba(124,92,252,.04)}
+.card.cyan{border-color:rgba(56,212,212,.3);background:rgba(56,212,212,.04)}
+
+/* Badges */
+.badge{display:inline-block;font-size:10px;font-family:var(--mono);padding:2px 7px;border-radius:3px;margin:2px;font-weight:600;letter-spacing:.05em}
+.badge.blue{background:rgba(79,158,255,.15);color:var(--accent)}
+.badge.green{background:rgba(61,214,140,.15);color:var(--green)}
+.badge.red{background:rgba(240,80,96,.15);color:var(--red)}
+.badge.yellow{background:rgba(240,192,64,.15);color:var(--yellow)}
+.badge.purple{background:rgba(124,92,252,.15);color:var(--accent2)}
+.badge.orange{background:rgba(240,120,64,.15);color:var(--orange)}
+.badge.cyan{background:rgba(56,212,212,.15);color:var(--cyan)}
+
+/* Flow diagram */
+.flow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:16px 0;padding:16px;background:var(--bg3);border:1px solid var(--border);border-radius:8px}
+.flow-box{background:var(--bg4);border:1px solid var(--border2);padding:8px 14px;border-radius:6px;font-size:12px;font-family:var(--mono);color:var(--text);white-space:nowrap}
+.flow-box.hl{border-color:var(--accent);color:var(--accent);background:rgba(79,158,255,.08)}
+.flow-box.hl2{border-color:var(--green);color:var(--green);background:rgba(61,214,140,.08)}
+.flow-box.hl3{border-color:var(--accent2);color:var(--accent2);background:rgba(124,92,252,.08)}
+.arrow{color:var(--text3);font-size:14px}
+
+/* Table */
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px}
+th{background:var(--bg4);color:var(--head);padding:10px 14px;text-align:left;font-weight:600;border-bottom:2px solid var(--border2);font-size:12px;letter-spacing:.04em}
+td{padding:9px 14px;border-bottom:1px solid var(--border);color:var(--text);vertical-align:top}
+td code{font-size:11px}
+tr:hover td{background:rgba(255,255,255,.02)}
+
+/* Alert */
+.alert{padding:14px 18px;border-radius:8px;margin:14px 0;font-size:13.5px;border-left:3px solid}
+.alert.info{background:rgba(79,158,255,.07);border-color:var(--accent)}
+.alert.warn{background:rgba(240,192,64,.07);border-color:var(--yellow)}
+.alert.error{background:rgba(240,80,96,.07);border-color:var(--red)}
+.alert.tip{background:rgba(61,214,140,.07);border-color:var(--green)}
+.alert p{margin:0;font-size:13px}
+.alert strong{color:inherit}
+
+/* Tree */
+.tree{font-family:var(--mono);font-size:12px;line-height:1.9;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:18px;margin:14px 0}
+.tree .d{color:var(--accent)}
+.tree .f{color:var(--text2)}
+.tree .j{color:var(--yellow)}
+.tree .c{color:var(--text3)}
+
+/* Pipe diagram */
+.pipe{margin:16px 0}
+.pipe-step{display:flex;gap:14px;margin-bottom:8px;align-items:flex-start}
+.pipe-num{width:24px;height:24px;min-width:24px;background:var(--accent);color:#000;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-top:2px}
+.pipe-num.g{background:var(--green)}
+.pipe-num.r{background:var(--red)}
+.pipe-num.y{background:var(--yellow)}
+.pipe-num.p{background:var(--accent2)}
+.pipe-content strong{color:var(--head);font-size:13.5px}
+.pipe-content p{font-size:13px;color:var(--text2);margin:2px 0 0}
+
+/* Service chip */
+.svc{display:inline-flex;align-items:center;gap:5px;background:var(--bg4);border:1px solid var(--border2);padding:4px 10px;border-radius:20px;font-size:12px;font-family:var(--mono);color:var(--text2);margin:2px}
+.svc::before{content:'â—';font-size:8px}
+.svc.nova::before{color:#f07840}
+.svc.neutron::before{color:#4f9eff}
+.svc.cinder::before{color:#f0c040}
+.svc.keystone::before{color:#e05090}
+.svc.glance::before{color:#3dd68c}
+.svc.heat::before{color:#f05060}
+.svc.horizon::before{color:#38d4d4}
+.svc.swift::before{color:#7c5cfc}
+.svc.ceph::before{color:#f0a030}
+.svc.mariadb::before{color:#f05060}
+.svc.rabbit::before{color:#f07840}
+.svc.haproxy::before{color:#38d4d4}
+.svc.keepalived::before{color:#3dd68c}
+.svc.memcached::before{color:#4f9eff}
+
+@media(max-width:900px){nav{display:none}main{padding:24px}}
+/* Added: compact architecture wireframes */
+.wire{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:14px;margin:14px 0;font-family:var(--mono);font-size:11.5px;line-height:1.8;overflow-x:auto;white-space:pre;color:var(--text2)}
+.wire b{color:var(--head);font-weight:600}.wire .api{color:var(--accent)}.wire .mq{color:var(--orange)}.wire .db{color:var(--yellow)}.wire .net{color:var(--cyan)}.wire .ok{color:var(--green)}.wire .err{color:var(--red)}
+.mini{font-size:12px}.mini td,.mini th{padding:6px 8px}.tight li{margin-bottom:2px;font-size:13px}.cols{columns:2;column-gap:28px}.cols li{break-inside:avoid}
+</style>
+</head>
+<body>
+<div class="layout">
+
+<!-- SIDEBAR -->
+<nav id="sidenav">
+  <div class="nav-logo">
+    <h2>Kolla-Ansible</h2>
+    <p>Jinja2 Architecture Docs</p>
+  </div>
+  <div class="nav-section">Overview</div>
+  <ul>
+    <li><a href="#overview">What is Kolla-Ansible</a></li>
+    <li><a href="#repo-structure">Repository Structure</a></li>
+    <li><a href="#template-engine">Template Engine Pipeline</a></li>
+  </ul>
+  <div class="nav-section">Core Systems</div>
+  <ul>
+    <li><a href="#variables">Variable Resolution</a></li>
+    <li><a href="#config-generation">Config Generation</a></li>
+    <li><a href="#haproxy">HAProxy + Keepalived</a></li>
+    <li><a href="#tls">TLS Termination</a></li>
+    <li><a href="#error-handling">Error Handling</a></li>
+  </ul>
+  <div class="nav-section">Infrastructure Services</div>
+  <ul>
+    <li><a href="#mariadb">MariaDB + Galera</a></li>
+    <li><a href="#rabbitmq">RabbitMQ</a></li>
+    <li><a href="#memcached">Memcached</a></li>
+    <li><a href="#ceph">Ceph Integration</a></li>
+  </ul>
+  <div class="nav-section">OpenStack Services</div>
+  <ul>
+    <li><a href="#keystone">Keystone (Identity)</a></li>
+    <li><a href="#glance">Glance (Image)</a></li>
+    <li><a href="#nova">Nova (Compute)</a></li>
+    <li><a href="#neutron">Neutron (Network)</a></li>
+    <li><a href="#cinder">Cinder (Block Storage)</a></li>
+    <li><a href="#heat">Heat (Orchestration)</a></li>
+    <li><a href="#horizon">Horizon (Dashboard)</a></li>
+    <li><a href="#swift">Swift (Object Storage)</a></li>
+    <li><a href="#octavia">Octavia (LBaaS)</a></li>
+    <li><a href="#barbican">Barbican (Secrets)</a></li>
+    <li><a href="#designate">Designate (DNS)</a></li>
+    <li><a href="#ironic">Ironic (Bare Metal)</a></li>
+    <li><a href="#magnum">Magnum (Containers)</a></li>
+  </ul>
+  <div class="nav-section">Deep Dives</div>
+  <ul>
+    <li><a href="#service-connection">Service Interconnects</a></li>
+    <li><a href="#container-config">Container Config Flow</a></li>
+    <li><a href="#networking-model">Networking Model</a></li>
+    <li><a href="#custom-config">Custom Config Merging</a></li>
+    <li><a href="#wireframes">Wireframes + Flows</a></li>
+    <li><a href="#endpoint-port-map">Endpoints + Ports</a></li>
+    <li><a href="#jinja-filters">Jinja2 Filters</a></li>
+    <li><a href="#reconfigure-upgrade">Reconfigure + Upgrade</a></li>
+    <li><a href="#error-flow-matrix">Error Matrix</a></li>
+    <li><a href="#deep-service-catalogue">Deep Service Catalogue</a></li>
+    <li><a href="#api-route-catalogue">API Route Catalogue</a></li>
+    <li><a href="#per-service-errors">Per-Service Errors</a></li>
+    <li><a href="#template-reading-map">Template Reading Map</a></li>
+    <li><a href="#coverage-boundary">Coverage Boundary</a></li>
+  </ul>
+</nav>
+
+<!-- MAIN CONTENT -->
+<main>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-tag">Deep Architecture Reference</div>
+  <h1>Kolla-Ansible <span>Jinja2 Templates</span><br>Complete Architecture</h1>
+  <p>Every template, every variable source, every service interconnect, and every error path â€” documented from source to container endpoint.</p>
+</div>
+
+<!-- OVERVIEW -->
+<section id="overview">
+  <h2 class="sec">What is Kolla-Ansible <span class="tag">Foundation</span></h2>
+  <p>Kolla-Ansible deploys OpenStack services as Docker containers. It uses Ansible playbooks to orchestrate container lifecycle and Jinja2 templates to generate service configuration files that are <strong>bind-mounted into containers</strong> at runtime.</p>
+  <div class="grid">
+    <div class="card accent">
+      <h4>Ansible Layer</h4>
+      <p>Inventory, playbooks, roles â€” handles when/where/how. Calls Docker API, manages image pulls, container lifecycle.</p>
+    </div>
+    <div class="card purple">
+      <h4>Jinja2 Layer</h4>
+      <p>Transforms variables + templates â†’ final config files. Runs on the Ansible control node, outputs land in <code>/etc/kolla/</code>.</p>
+    </div>
+    <div class="card green">
+      <h4>Docker Layer</h4>
+      <p>Containers read configs via bind mounts. No config baked into images â€” all runtime config is generated by templates.</p>
+    </div>
+    <div class="card yellow">
+      <h4>Variable Layer</h4>
+      <p>Layered precedence: defaults â†’ group_vars â†’ host_vars â†’ passwords.yml â†’ extra-vars. Jinja2 sees merged dict.</p>
+    </div>
+  </div>
+
+  <div class="flow">
+    <div class="flow-box hl">globals.yml</div><span class="arrow">â†’</span>
+    <div class="flow-box hl">passwords.yml</div><span class="arrow">â†’</span>
+    <div class="flow-box">Ansible merge</div><span class="arrow">â†’</span>
+    <div class="flow-box hl3">Jinja2 render</div><span class="arrow">â†’</span>
+    <div class="flow-box hl2">/etc/kolla/&lt;svc&gt;/</div><span class="arrow">â†’</span>
+    <div class="flow-box">bind mount</div><span class="arrow">â†’</span>
+    <div class="flow-box hl2">Container reads cfg</div>
+  </div>
+</section>
+
+<!-- REPO STRUCTURE -->
+<section id="repo-structure">
+  <h2 class="sec">Repository Structure <span class="tag">Layout</span></h2>
+  <div class="tree">
+<span class="d">kolla-ansible/</span>
+â”œâ”€â”€ <span class="d">ansible/</span>
+â”‚   â”œâ”€â”€ <span class="d">group_vars/</span>
+â”‚   â”‚   â””â”€â”€ <span class="j">all.yml</span>          <span class="c"># global defaults (never edit)</span>
+â”‚   â”œâ”€â”€ <span class="d">inventory/</span>
+â”‚   â”‚   â”œâ”€â”€ <span class="j">multinode</span>         <span class="c"># multi-host template</span>
+â”‚   â”‚   â””â”€â”€ <span class="j">all-in-one</span>        <span class="c"># single host template</span>
+â”‚   â”œâ”€â”€ <span class="d">roles/</span>
+â”‚   â”‚   â””â”€â”€ <span class="d">&lt;service&gt;/</span>        <span class="c"># one role per service</span>
+â”‚   â”‚       â”œâ”€â”€ <span class="d">defaults/</span>
+â”‚   â”‚       â”‚   â””â”€â”€ <span class="j">main.yml</span>      <span class="c"># role-level defaults</span>
+â”‚   â”‚       â”œâ”€â”€ <span class="d">tasks/</span>
+â”‚   â”‚       â”‚   â”œâ”€â”€ <span class="j">bootstrap.yml</span>
+â”‚   â”‚       â”‚   â”œâ”€â”€ <span class="j">config.yml</span>    <span class="c"># calls template tasks</span>
+â”‚   â”‚       â”‚   â”œâ”€â”€ <span class="j">deploy.yml</span>
+â”‚   â”‚       â”‚   â””â”€â”€ <span class="j">pull.yml</span>
+â”‚   â”‚       â”œâ”€â”€ <span class="d">templates/</span>
+â”‚   â”‚       â”‚   â”œâ”€â”€ <span class="j">&lt;svc&gt;.conf.j2</span> <span class="c"># main service config</span>
+â”‚   â”‚       â”‚   â”œâ”€â”€ <span class="j">wsgi-*.conf.j2</span>
+â”‚   â”‚       â”‚   â””â”€â”€ <span class="j">...other.j2</span>
+â”‚   â”‚       â””â”€â”€ <span class="d">handlers/</span>
+â”‚   â”‚           â””â”€â”€ <span class="j">main.yml</span>      <span class="c"># restart triggers</span>
+â”‚   â””â”€â”€ <span class="d">templates/</span>               <span class="c"># shared templates</span>
+â”‚       â”œâ”€â”€ <span class="j">haproxy.cfg.j2</span>
+â”‚       â”œâ”€â”€ <span class="j">keepalived.conf.j2</span>
+â”‚       â””â”€â”€ <span class="j">global_haproxy_frontend.cfg.j2</span>
+â”œâ”€â”€ <span class="d">etc/kolla/</span>
+â”‚   â”œâ”€â”€ <span class="j">globals.yml</span>              <span class="c"># YOUR main config file</span>
+â”‚   â””â”€â”€ <span class="j">passwords.yml</span>            <span class="c"># auto-generated secrets</span>
+â””â”€â”€ <span class="d">tools/</span>
+    â””â”€â”€ <span class="j">kolla-ansible</span>            <span class="c"># entrypoint CLI</span>
+  </div>
+
+  <div class="alert info"><p><strong>Key insight:</strong> The <code>templates/</code> dir inside each role contains <strong>only</strong> Jinja2 <code>.j2</code> files. The corresponding <code>tasks/config.yml</code> uses the <code>template</code> Ansible module to render them. Output goes to <code>/etc/kolla/&lt;service&gt;/</code> on the target host, then Docker bind-mounts that directory into the container.</p></div>
+</section>
+
+<!-- TEMPLATE ENGINE PIPELINE -->
+<section id="template-engine">
+  <h2 class="sec">Template Engine Pipeline <span class="tag">Core Flow</span></h2>
+  <p>Understanding exactly what happens when <code>kolla-ansible deploy</code> runs:</p>
+
+  <div class="pipe">
+    <div class="pipe-step">
+      <div class="pipe-num">1</div>
+      <div class="pipe-content"><strong>Variable Loading</strong><p>Ansible loads all variable sources in precedence order. By the time Jinja2 runs, all variables are a single merged dict available to every template.</p></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num">2</div>
+      <div class="pipe-content"><strong>Role task: <code>config.yml</code> runs</strong><p>Each role's config task uses <code>ansible.builtin.template</code> module, passing the source <code>.j2</code> file and destination path on the host.</p></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num g">3</div>
+      <div class="pipe-content"><strong>Jinja2 rendering on control node</strong><p>Template engine evaluates all <code>{{ }}</code> expressions, <code>{% %}</code> control blocks, and <code>{# #}</code> comments. Filters like <code>default()</code>, <code>bool</code>, <code>join</code>, <code>combine</code> are Ansible-specific extensions.</p></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num g">4</div>
+      <div class="pipe-content"><strong>File written to <code>/etc/kolla/&lt;service&gt;/</code></strong><p>Rendered config is written to the target host filesystem. File ownership/permissions set by Ansible.</p></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num y">5</div>
+      <div class="pipe-content"><strong>Change detection â†’ handler trigger</strong><p>If the rendered file differs from what's on disk, Ansible marks the task as <code>changed</code>, triggering the <code>Restart &lt;service&gt;</code> handler.</p></div>
+    </div>
+    <div class="pipe-step">
+      <div class="pipe-num p">6</div>
+      <div class="pipe-content"><strong>Docker bind mount</strong><p>Container is started/restarted with <code>-v /etc/kolla/&lt;svc&gt;:/etc/&lt;svc&gt;:ro</code>. The service process reads from its expected path, which maps to the rendered Jinja2 output.</p></div>
+    </div>
+  </div>
+
+  <h3>Core Jinja2 Patterns Used Throughout</h3>
+
+  <div class="file-label">Common pattern: conditional config block</div>
+  <pre><span class="cm">{# Only include if backend is ceph #}</span>
+<span class="kw">{% if</span> <span class="var">glance_backend_ceph</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+[glance_store]
+default_store = rbd
+rbd_store_pool = <span class="kw">{{</span> <span class="var">ceph_glance_pool_name</span> <span class="kw">}}</span>
+rbd_store_user = glance
+rbd_store_ceph_conf = /etc/ceph/ceph.conf
+<span class="kw">{% endif %}</span></pre>
+
+  <div class="file-label">Common pattern: list-to-string rendering</div>
+  <pre><span class="cm">{# Render list of hosts as comma-separated #}</span>
+transport_url = rabbit://<span class="kw">{% for</span> <span class="var">host</span> <span class="op">in</span> <span class="var">groups['rabbitmq']</span> <span class="kw">%}</span>
+<span class="kw">{{</span><span class="var">rabbitmq_user</span><span class="kw">}}</span>:<span class="kw">{{</span><span class="var">rabbitmq_password</span><span class="kw">}}</span>@<span class="kw">{{</span><span class="var">host</span><span class="kw">}}</span>:<span class="kw">{{</span><span class="var">rabbitmq_port</span><span class="kw">}}</span><span class="kw">{% if not loop.last %}</span>,<span class="kw">{% endif %}</span>
+<span class="kw">{% endfor %}</span>//</pre>
+
+  <div class="file-label">Common pattern: default with override</div>
+  <pre><span class="cm">{# User can override in globals.yml; falls back to computed value #}</span>
+my_ip = <span class="kw">{{</span> <span class="var">nova_my_ip</span> <span class="op">|</span> <span class="fn">default</span>(<span class="var">api_interface_address</span>) <span class="kw">}}</span>
+auth_url = <span class="kw">{{</span> <span class="var">keystone_admin_url</span> <span class="kw">}}</span>  <span class="cm">{# computed in group_vars #}</span></pre>
+</section>
+
+<!-- VARIABLE RESOLUTION -->
+<section id="variables">
+  <h2 class="sec">Variable Resolution <span class="tag">Precedence</span></h2>
+  <p>Jinja2 in Kolla-Ansible sees variables from multiple sources. Ansible's standard precedence applies, with some Kolla-specific layers:</p>
+
+  <table>
+    <tr><th>Priority</th><th>Source</th><th>Location</th><th>What goes here</th></tr>
+    <tr><td><span class="badge red">Lowest</span></td><td>Role defaults</td><td><code>roles/&lt;svc&gt;/defaults/main.yml</code></td><td>Default values per-role. Never edit.</td></tr>
+    <tr><td><span class="badge orange">â†‘</span></td><td>Group vars</td><td><code>ansible/group_vars/all.yml</code></td><td>Computed URLs, port numbers, derived vars. Never edit.</td></tr>
+    <tr><td><span class="badge yellow">â†‘</span></td><td>Host vars</td><td><code>host_vars/&lt;hostname&gt;.yml</code></td><td>Per-host overrides (rare)</td></tr>
+    <tr><td><span class="badge blue">â†‘</span></td><td>globals.yml</td><td><code>/etc/kolla/globals.yml</code></td><td><strong>Your primary config file.</strong> Override any default here.</td></tr>
+    <tr><td><span class="badge purple">â†‘</span></td><td>passwords.yml</td><td><code>/etc/kolla/passwords.yml</code></td><td>Auto-generated secrets. Loaded as extra-vars.</td></tr>
+    <tr><td><span class="badge green">Highest</span></td><td>CLI extra-vars</td><td><code>-e key=val</code></td><td>Runtime overrides, CI/CD injection</td></tr>
+  </table>
+
+  <h3>Key Derived Variables (group_vars/all.yml)</h3>
+  <p>These are <em>computed</em> from your <code>globals.yml</code> inputs. Jinja2 templates reference these, not the raw inputs:</p>
+
+  <pre><span class="cm"># group_vars/all.yml â€” computed endpoint URLs</span>
+<span class="var">keystone_internal_url</span>: <span class="str">"{{ keystone_internal_fqdn | put_address_in_context('url') }}:{{ keystone_public_port }}/v3"</span>
+<span class="var">keystone_admin_url</span>:    <span class="str">"{{ keystone_admin_fqdn | put_address_in_context('url') }}:{{ keystone_admin_port }}/v3"</span>
+
+<span class="var">nova_api_url</span>:          <span class="str">"{{ nova_internal_fqdn | put_address_in_context('url') }}:{{ nova_api_port }}"</span>
+<span class="var">neutron_url</span>:           <span class="str">"{{ neutron_internal_fqdn | put_address_in_context('url') }}:{{ neutron_server_port }}"</span>
+
+<span class="cm"># Network interface addresses â€” heavily used in templates</span>
+<span class="var">api_interface_address</span>:     <span class="str">"{{ hostvars[inventory_hostname]['ansible_' + api_interface]['ipv4']['address'] }}"</span>
+<span class="var">tunnel_interface_address</span>:  <span class="str">"{{ hostvars[inventory_hostname]['ansible_' + tunnel_interface]['ipv4']['address'] }}"</span></pre>
+
+  <div class="alert warn"><p><strong>Custom filter:</strong> <code>put_address_in_context('url')</code> wraps IPv6 addresses in brackets, leaves IPv4/FQDN unchanged. Used in every URL construction to avoid broken configs with IPv6.</p></div>
+</section>
+
+<!-- CONFIG GENERATION -->
+<section id="config-generation">
+  <h2 class="sec">Config Generation Mechanism <span class="tag">Template Tasks</span></h2>
+  <p>Every role's <code>tasks/config.yml</code> follows the same pattern. Here's the canonical structure:</p>
+
+  <div class="file-label">roles/nova/tasks/config.yml (representative)</div>
+  <pre><span class="kw">---</span>
+<span class="op">-</span> <span class="attr">name</span>: <span class="str">Copying over config.json files for Nova services</span>
+  <span class="attr">template</span>:
+    <span class="attr">src</span>: <span class="str">"{{ item.key }}.json.j2"</span>
+    <span class="attr">dest</span>: <span class="str">"{{ node_config_directory }}/{{ item.key }}/config.json"</span>
+    <span class="attr">mode</span>: <span class="str">"0660"</span>
+  <span class="attr">become</span>: <span class="fn">true</span>
+  <span class="attr">with_dict</span>: <span class="str">"{{ nova_services | select_services_enabled_and_mapped_to_host }}"</span>
+  <span class="attr">notify</span>:
+    <span class="op">-</span> <span class="str">Restart nova-api container</span>
+
+<span class="op">-</span> <span class="attr">name</span>: <span class="str">Copying over nova.conf</span>
+  <span class="attr">vars</span>:
+    <span class="attr">service_name</span>: <span class="str">"{{ item }}"</span>
+  <span class="attr">merge_configs</span>:             <span class="cm"># custom action plugin!</span>
+    <span class="attr">sources</span>:
+      <span class="op">-</span> <span class="str">"{{ role_path }}/templates/nova.conf.j2"</span>
+      <span class="op">-</span> <span class="str">"{{ node_custom_config }}/nova.conf"</span>
+      <span class="op">-</span> <span class="str">"{{ node_custom_config }}/nova/nova.conf"</span>
+      <span class="op">-</span> <span class="str">"{{ node_custom_config }}/nova/{{ inventory_hostname }}/nova.conf"</span>
+    <span class="attr">dest</span>: <span class="str">"{{ node_config_directory }}/{{ item }}/nova.conf"</span>
+  <span class="attr">with_items</span>: <span class="str">"{{ nova_services | ... }}"</span>
+  <span class="attr">notify</span>:
+    <span class="op">-</span> <span class="str">Restart nova-api container</span></pre>
+
+  <h3>The <code>merge_configs</code> Action Plugin</h3>
+  <p>This is Kolla-Ansible's killer feature. It doesn't just render one template â€” it <strong>merges multiple INI-style config files</strong>, with later sources winning on duplicate keys. This enables layered customization without forking templates.</p>
+
+  <div class="flow">
+    <div class="flow-box hl3">role template<br><code>.j2</code></div><span class="arrow">+</span>
+    <div class="flow-box">node_custom_config<br><code>nova.conf</code></div><span class="arrow">+</span>
+    <div class="flow-box">per-host<br><code>&lt;hostname&gt;/nova.conf</code></div><span class="arrow">â†’</span>
+    <div class="flow-box hl2">merged final<br><code>nova.conf</code></div>
+  </div>
+
+  <div class="alert tip"><p><strong>Custom config path:</strong> Set <code>node_custom_config: /path/to/your/configs</code> in <code>globals.yml</code>. Drop any <code>nova.conf</code>, <code>neutron.conf</code>, etc. there â€” they get deep-merged on top of the Jinja2 output. No need to fork templates.</p></div>
+
+  <h3>config.json â€” The Container Entrypoint Config</h3>
+  <p>Every Kolla container reads a <code>config.json</code> file that tells it what configs to expect, what commands to run, and what permissions to set. This is also Jinja2-rendered:</p>
+
+  <div class="file-label">roles/nova/templates/nova-api.json.j2</div>
+  <pre><span class="tag-t">{</span>
+  <span class="attr">"command"</span>: <span class="str">"nova-api"</span>,
+  <span class="attr">"config_files"</span>: [
+    <span class="tag-t">{</span>
+      <span class="attr">"source"</span>: <span class="str">"/var/lib/kolla/config_files/nova.conf"</span>,
+      <span class="attr">"dest"</span>: <span class="str">"/etc/nova/nova.conf"</span>,
+      <span class="attr">"owner"</span>: <span class="str">"nova"</span>,
+      <span class="attr">"perm"</span>: <span class="str">"0600"</span>
+    }<span class="kw">{% if</span> <span class="var">nova_backend_ceph</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>,
+    <span class="tag-t">{</span>
+      <span class="attr">"source"</span>: <span class="str">"/var/lib/kolla/config_files/ceph.conf"</span>,
+      <span class="attr">"dest"</span>: <span class="str">"/etc/ceph/ceph.conf"</span>,
+      <span class="attr">"owner"</span>: <span class="str">"nova"</span>, <span class="attr">"perm"</span>: <span class="str">"0644"</span>
+    }<span class="kw">{% endif %}</span>
+  ],
+  <span class="attr">"permissions"</span>: [
+    <span class="tag-t">{ "path": "/var/log/kolla/nova", "owner": "nova", "recurse": true }</span>
+  ]
+<span class="tag-t">}</span></pre>
+</section>
+
+<!-- HAPROXY -->
+<section id="haproxy">
+  <h2 class="sec">HAProxy + Keepalived <span class="tag">Load Balancing</span></h2>
+  <p>All API traffic flows through HAProxy. Keepalived manages the VIP (virtual IP). Both are fully Jinja2-templated.</p>
+
+  <div class="flow">
+    <div class="flow-box">Client</div><span class="arrow">â†’</span>
+    <div class="flow-box hl">VIP (Keepalived)</div><span class="arrow">â†’</span>
+    <div class="flow-box hl">HAProxy frontend</div><span class="arrow">â†’</span>
+    <div class="flow-box hl2">HAProxy backend</div><span class="arrow">â†’</span>
+    <div class="flow-box">Container port</div>
+  </div>
+
+  <h3>HAProxy Template Architecture</h3>
+  <p>The main <code>haproxy.cfg.j2</code> builds frontends and backends by iterating over a <strong>service registry dict</strong>:</p>
+
+  <div class="file-label">ansible/roles/haproxy/templates/haproxy.cfg.j2 (abbreviated)</div>
+  <pre><span class="cm">{# Global config #}</span>
+global
+    log /dev/log local0
+    log /dev/log local1 notice
+    daemon
+    maxconn <span class="kw">{{</span> <span class="var">haproxy_max_connections</span> <span class="kw">}}</span>
+<span class="kw">{% if</span> <span class="var">kolla_enable_tls_external</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+    ssl-default-bind-ciphers <span class="kw">{{</span> <span class="var">kolla_tls_cipher_suite</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span>
+
+<span class="cm">{# One frontend per VIP:port combo #}</span>
+<span class="kw">{% for</span> <span class="var">service</span>, <span class="var">config</span> <span class="op">in</span> <span class="var">haproxy_services</span>.<span class="fn">items</span>() <span class="kw">%}</span>
+<span class="kw">{% if</span> <span class="var">config.enabled</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+frontend {{ service }}
+    bind <span class="kw">{{</span> <span class="var">kolla_internal_vip_address</span> <span class="kw">}}</span>:<span class="kw">{{</span> <span class="var">config.port</span> <span class="kw">}}</span>
+<span class="kw">{% if</span> <span class="var">config.tls_backend</span> <span class="op">|</span> <span class="fn">default</span>(<span class="fn">false</span>) <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+    option forwardfor
+    reqadd X-Forwarded-Proto:\ https
+<span class="kw">{% endif %}</span>
+    default_backend {{ service }}
+
+backend {{ service }}
+    balance <span class="kw">{{</span> <span class="var">config.balance</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">'roundrobin'</span>) <span class="kw">}}</span>
+<span class="kw">{% for</span> <span class="var">host</span> <span class="op">in</span> <span class="var">groups</span>[<span class="var">config.group</span>] <span class="kw">%}</span>
+    server <span class="kw">{{</span><span class="var">host</span><span class="kw">}}</span> <span class="kw">{{</span><span class="fn">hostvars</span>[<span class="var">host</span>][<span class="var">api_interface_address_key</span>]<span class="kw">}}</span>:<span class="kw">{{</span><span class="var">config.port</span><span class="kw">}}</span> check inter 2000 rise 2 fall 5
+<span class="kw">{% endfor %}</span>
+<span class="kw">{% endif %}</span>
+<span class="kw">{% endfor %}</span></pre>
+
+  <h3>haproxy_services Registry</h3>
+  <p>Each enabled OpenStack service registers itself in the <code>haproxy_services</code> dict (defined in <code>group_vars/all.yml</code>). Jinja2 iterates this to auto-generate all frontends/backends:</p>
+
+  <pre><span class="cm"># group_vars/all.yml (excerpt)</span>
+<span class="var">haproxy_services</span>:
+  <span class="var">keystone_internal</span>:
+    <span class="attr">group</span>: keystone
+    <span class="attr">enabled</span>: <span class="str">"{{ enable_keystone | bool }}"</span>
+    <span class="attr">port</span>: <span class="str">"{{ keystone_public_port }}"</span>   <span class="cm"># 5000</span>
+    <span class="attr">mode</span>: http
+  <span class="var">nova_api</span>:
+    <span class="attr">group</span>: nova-api
+    <span class="attr">enabled</span>: <span class="str">"{{ enable_nova | bool }}"</span>
+    <span class="attr">port</span>: <span class="str">"{{ nova_api_port }}"</span>          <span class="cm"># 8774</span>
+  <span class="var">neutron_server</span>:
+    <span class="attr">group</span>: neutron-server
+    <span class="attr">enabled</span>: <span class="str">"{{ enable_neutron | bool }}"</span>
+    <span class="attr">port</span>: <span class="str">"{{ neutron_server_port }}"</span>   <span class="cm"># 9696</span></pre>
+
+  <h3>Keepalived Template</h3>
+  <div class="file-label">roles/keepalived/templates/keepalived.conf.j2</div>
+  <pre>vrrp_instance kolla_internal_vip {
+    state <span class="kw">{{</span> <span class="str">'MASTER'</span> <span class="op">if</span> <span class="var">inventory_hostname</span> <span class="op">==</span> <span class="var">groups</span>[<span class="str">'haproxy'</span>][<span class="num">0</span>] <span class="op">else</span> <span class="str">'BACKUP'</span> <span class="kw">}}</span>
+    interface <span class="kw">{{</span> <span class="var">api_interface</span> <span class="kw">}}</span>
+    virtual_router_id <span class="kw">{{</span> <span class="var">keepalived_virtual_router_id</span> <span class="kw">}}</span>
+    priority <span class="kw">{{</span> <span class="var">keepalived_priority</span> <span class="kw">}}</span>
+    advert_int 1
+    virtual_ipaddress {
+        <span class="kw">{{</span> <span class="var">kolla_internal_vip_address</span> <span class="kw">}}</span>/<span class="kw">{{</span> <span class="var">kolla_internal_vip_prefix</span> <span class="kw">}}</span>
+    }
+<span class="kw">{% if</span> <span class="var">keepalived_health_check_password</span> <span class="op">is</span> <span class="op">not</span> <span class="fn">none</span> <span class="kw">%}</span>
+    authentication {
+        auth_type PASS
+        auth_pass <span class="kw">{{</span> <span class="var">keepalived_health_check_password</span> <span class="kw">}}</span>
+    }
+<span class="kw">{% endif %}</span>
+}</pre>
+</section>
+
+<!-- TLS -->
+<section id="tls">
+  <h2 class="sec">TLS Termination <span class="tag">Certificates</span></h2>
+  <p>Kolla-Ansible supports TLS at multiple layers. Templates conditionally add TLS config based on globals:</p>
+
+  <div class="grid">
+    <div class="card accent">
+      <h4>External TLS</h4>
+      <p><code>kolla_enable_tls_external: yes</code> â€” HAProxy terminates TLS for incoming external traffic. Cert placed at <code>/etc/kolla/certificates/haproxy.pem</code>.</p>
+    </div>
+    <div class="card purple">
+      <h4>Internal TLS</h4>
+      <p><code>kolla_enable_tls_internal: yes</code> â€” All inter-service traffic encrypted. Requires cert for VIP, rendered into backend configs.</p>
+    </div>
+    <div class="card cyan">
+      <h4>Backend TLS</h4>
+      <p>HAProxy â†’ container: optional. <code>haproxy_backend_cacert</code> enables verification of container-side certs.</p>
+    </div>
+  </div>
+
+  <div class="file-label">HAProxy frontend with TLS (from haproxy.cfg.j2)</div>
+  <pre><span class="kw">{% if</span> <span class="var">kolla_enable_tls_external</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+frontend kolla_https_frontend
+    bind <span class="kw">{{</span><span class="var">kolla_external_vip_address</span><span class="kw">}}</span>:443 ssl crt /etc/haproxy/haproxy.pem
+    <span class="kw">{{</span> <span class="str">"ciphers " + kolla_tls_cipher_suite</span> <span class="op">if</span> <span class="var">kolla_tls_cipher_suite</span> <span class="op">is</span> <span class="fn">defined</span> <span class="kw">}}</span>
+    http-request set-header X-Forwarded-Proto https
+    use_backend %[req.hdr(host),lower,map_dom(/etc/haproxy/service.map)]
+<span class="kw">{% endif %}</span></pre>
+</section>
+
+<!-- ERROR HANDLING -->
+<section id="error-handling">
+  <h2 class="sec">Error Handling <span class="tag">Resilience</span></h2>
+
+  <h3>1. Template-Level: <code>default()</code> Filter</h3>
+  <p>The most common error guard â€” prevents undefined variable errors:</p>
+  <pre><span class="cm">{# Without default() â†’ Jinja2 UndefinedError if var missing #}</span>
+nova_workers = <span class="kw">{{</span> <span class="var">openstack_service_workers</span> <span class="op">|</span> <span class="fn">default</span>(<span class="var">ansible_processor_vcpus</span>) <span class="kw">}}</span>
+
+<span class="cm">{# Nested defaults for optional blocks #}</span>
+<span class="kw">{% if</span> <span class="var">nova_console_type</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">'novnc'</span>) <span class="op">==</span> <span class="str">'spice'</span> <span class="kw">%}</span>
+[spice]
+server_host = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span></pre>
+
+  <h3>2. Ansible-Level: <code>assert</code> Tasks</h3>
+  <p>Kolla runs pre-flight checks before rendering any template:</p>
+  <pre><span class="cm"># roles/nova/tasks/precheck.yml</span>
+<span class="op">-</span> <span class="attr">name</span>: <span class="str">Checking mandatory variable kolla_internal_vip_address</span>
+  <span class="attr">fail</span>:
+    <span class="attr">msg</span>: <span class="str">"kolla_internal_vip_address must be set in globals.yml"</span>
+  <span class="attr">when</span>: <span class="str">kolla_internal_vip_address == ''</span>
+
+<span class="op">-</span> <span class="attr">name</span>: <span class="str">Checking that enable_haproxy is set if HA</span>
+  <span class="attr">fail</span>:
+    <span class="attr">msg</span>: <span class="str">"enable_haproxy must be 'yes' when using multiple controllers"</span>
+  <span class="attr">when</span>: <span class="str">groups['control'] | length > 1 and not enable_haproxy | bool</span></pre>
+
+  <h3>3. Container Health Checks</h3>
+  <p>Docker healthchecks are Jinja2-rendered into container definitions:</p>
+  <pre><span class="cm">{# In nova-api container definition #}</span>
+healthcheck:
+  test: <span class="str">["CMD-SHELL", "curl -s http://localhost:{{ nova_api_port }}/"]</span>
+  interval: <span class="kw">{{</span> <span class="var">kolla_healthcheck_interval</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">'30s'</span>) <span class="kw">}}</span>
+  retries: 3</pre>
+
+  <h3>4. Bootstrap Check Pattern</h3>
+  <p>DB schema migrations only run if the DB doesn't already exist â€” templated as conditions:</p>
+  <pre><span class="op">-</span> <span class="attr">name</span>: <span class="str">Running Nova DB sync</span>
+  <span class="attr">command</span>: <span class="str">docker exec nova_api nova-manage db sync</span>
+  <span class="attr">run_once</span>: <span class="fn">True</span>
+  <span class="attr">delegate_to</span>: <span class="str">"{{ groups['nova-api'][0] }}"</span>
+  <span class="attr">when</span>: <span class="str">inventory_hostname == groups['nova-api'][0]</span></pre>
+
+  <h3>5. HAProxy Health Check Config</h3>
+  <pre>backend nova_api
+    option httpchk GET /
+    http-check expect status 200
+    <span class="kw">{% for</span> <span class="var">host</span> <span class="op">in</span> <span class="var">groups</span>[<span class="str">'nova-api'</span>] <span class="kw">%}</span>
+    server <span class="kw">{{</span><span class="var">host</span><span class="kw">}}</span> <span class="kw">{{</span><span class="var">addr</span><span class="kw">}}</span>:<span class="kw">{{</span><span class="var">nova_api_port</span><span class="kw">}}</span> check inter 2000 rise 2 fall 5
+    <span class="kw">{% endfor %}</span></pre>
+
+  <div class="alert warn"><p><strong>Fall 5:</strong> A backend server is marked DOWN after 5 consecutive health check failures. HAProxy stops sending traffic to it. Keepalived VRRP independently handles VIP failover between HAProxy nodes.</p></div>
+</section>
+
+<!-- MARIADB -->
+<section id="mariadb">
+  <h2 class="sec">MariaDB + Galera <span class="tag">Database</span></h2>
+  <p>All OpenStack services (except Swift) use MariaDB. Kolla deploys a Galera cluster for HA.</p>
+
+  <div class="file-label">roles/mariadb/templates/galera.cnf.j2</div>
+  <pre>[mysqld]
+bind-address = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+max_connections = <span class="kw">{{</span> <span class="var">mariadb_max_connections</span> <span class="kw">}}</span>
+<span class="kw">{% if</span> <span class="var">mariadb_wsrep_extra_provider_options</span> <span class="kw">%}</span>
+wsrep_provider_options = "<span class="kw">{{</span> <span class="var">mariadb_wsrep_extra_provider_options</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">';'</span>) <span class="kw">}}</span>"
+<span class="kw">{% endif %}</span>
+
+[galera]
+wsrep_on = ON
+wsrep_provider = /usr/lib/galera/libgalera_smm.so
+wsrep_cluster_name = <span class="str">"{{ mariadb_wsrep_cluster_name }}"</span>
+wsrep_cluster_address = gcomm://<span class="kw">{{</span> <span class="var">groups</span>[<span class="str">'mariadb'</span>] <span class="op">|</span> <span class="fn">map</span>(<span class="str">'extract'</span>, <span class="var">hostvars</span>, <span class="var">api_interface_address_key</span>) <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+wsrep_node_address = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+wsrep_node_name = <span class="kw">{{</span> <span class="var">inventory_hostname</span> <span class="kw">}}</span></pre>
+
+  <h3>Bootstrap Error Handling</h3>
+  <p>Galera bootstrap is special â€” exactly one node must start with <code>--wsrep-new-cluster</code>:</p>
+  <pre><span class="op">-</span> <span class="attr">name</span>: <span class="str">Bootstrap MariaDB cluster</span>
+  <span class="attr">command</span>: <span class="str">docker exec mariadb mysqld --wsrep-new-cluster</span>
+  <span class="attr">run_once</span>: <span class="fn">true</span>
+  <span class="attr">delegate_to</span>: <span class="str">"{{ groups['mariadb'][0] }}"</span>
+  <span class="attr">when</span>: <span class="str">mariadb_cluster_bootstrapped.rc != 0</span>
+  <span class="attr">ignore_errors</span>: <span class="fn">yes</span>   <span class="cm"># already bootstrapped is OK</span></pre>
+
+  <div class="alert info"><p><strong>Service connection:</strong> Every OpenStack service has a <code>[database]</code> section in its config. The URL always follows: <code>mysql+pymysql://&lt;svc&gt;:{{ &lt;svc&gt;_database_password }}@{{ database_address }}/&lt;svc&gt;</code>. The <code>database_address</code> variable resolves to either the VIP (HA) or the single MariaDB host IP.</p></div>
+</section>
+
+<!-- RABBITMQ -->
+<section id="rabbitmq">
+  <h2 class="sec">RabbitMQ <span class="tag">Message Queue</span></h2>
+  <p>All OpenStack services communicate asynchronously via RabbitMQ. The <code>transport_url</code> in each service config lists all RabbitMQ nodes for HA.</p>
+
+  <div class="file-label">roles/rabbitmq/templates/rabbitmq.conf.j2</div>
+  <pre>## RabbitMQ clustering
+cluster_formation.peer_discovery_backend = rabbit_peer_discovery_classic_config
+<span class="kw">{% for</span> <span class="var">host</span> <span class="op">in</span> <span class="var">groups</span>[<span class="str">'rabbitmq'</span>] <span class="kw">%}</span>
+cluster_formation.classic_config.nodes.<span class="kw">{{</span><span class="var">loop.index</span><span class="kw">}}</span> = rabbit@<span class="kw">{{</span><span class="var">host</span><span class="kw">}}</span>
+<span class="kw">{% endfor %}</span>
+cluster_partition_handling = pause_minority
+listeners.tcp.default = <span class="kw">{{</span> <span class="var">rabbitmq_port</span> <span class="kw">}}</span>
+management.listener.port = <span class="kw">{{</span> <span class="var">rabbitmq_management_port</span> <span class="kw">}}</span></pre>
+
+  <div class="file-label">How transport_url is built in every service (e.g. nova.conf.j2)</div>
+  <pre><span class="cm">{# oslo.messaging HA transport URL â€” all nodes listed #}</span>
+[DEFAULT]
+transport_url = rabbit://<span class="kw">{% for</span> <span class="var">host</span> <span class="op">in</span> <span class="var">groups</span>[<span class="str">'rabbitmq'</span>] <span class="kw">%}{{</span>
+  <span class="var">rabbitmq_user</span> <span class="kw">}}</span>:<span class="kw">{{</span> <span class="var">rabbitmq_password</span> <span class="kw">}}</span>@<span class="kw">{{</span>
+  <span class="fn">hostvars</span>[<span class="var">host</span>][<span class="var">api_interface_address_key</span>] <span class="kw">}}</span>:<span class="kw">{{</span>
+  <span class="var">rabbitmq_port</span> <span class="kw">}}{% if not loop.last %}</span>,<span class="kw">{% endif %}{% endfor %}</span>//</pre>
+
+  <div class="alert tip"><p><strong>oslo.messaging:</strong> When multiple hosts are in the URL, oslo.messaging auto-reconnects to another node if one fails. Kolla uses <code>amqp_durable_queues = true</code> so messages survive broker restarts.</p></div>
+</section>
+
+<!-- MEMCACHED -->
+<section id="memcached">
+  <h2 class="sec">Memcached <span class="tag">Caching</span></h2>
+  <p>Keystone and Horizon use Memcached for token caching. Simple template â€” renders server list:</p>
+  <pre><span class="cm"># In keystone.conf.j2</span>
+[cache]
+enabled = true
+backend = oslo_cache.memcache_pool
+memcache_servers = <span class="kw">{{</span>
+  <span class="var">groups</span>[<span class="str">'memcached'</span>] <span class="op">|</span>
+  <span class="fn">map</span>(<span class="str">'extract'</span>, <span class="var">hostvars</span>, <span class="var">api_interface_address_key</span>) <span class="op">|</span>
+  <span class="fn">map</span>(<span class="str">'string'</span>) <span class="op">|</span>
+  <span class="fn">zip</span>([<span class="var">memcached_port</span>] <span class="op">*</span> (<span class="var">groups</span>[<span class="str">'memcached'</span>] <span class="op">|</span> <span class="fn">length</span>)) <span class="op">|</span>
+  <span class="fn">map</span>(<span class="str">'join'</span>, <span class="str">':'</span>) <span class="op">|</span>
+  <span class="fn">join</span>(<span class="str">','</span>)
+<span class="kw">}}</span></pre>
+</section>
+
+<!-- CEPH -->
+<section id="ceph">
+  <h2 class="sec">Ceph Integration <span class="tag">Storage Backend</span></h2>
+  <p>Ceph is an optional storage backend for Glance (images), Cinder (volumes), Nova (ephemeral disks), and Gnocchi (metrics). Kolla-Ansible renders Ceph credentials into each service.</p>
+
+  <div class="file-label">Ceph config injection (ceph.conf.j2 â†’ multiple services)</div>
+  <pre>[global]
+auth_cluster_required = cephx
+auth_service_required = cephx
+auth_client_required = cephx
+<span class="kw">{% if</span> <span class="var">ceph_mon_group</span> <span class="op">is</span> <span class="fn">defined</span> <span class="kw">%}</span>
+mon_host = <span class="kw">{{</span> <span class="var">groups</span>[<span class="var">ceph_mon_group</span>] <span class="op">|</span>
+  <span class="fn">map</span>(<span class="str">'extract'</span>, <span class="var">hostvars</span>, <span class="str">'ansible_' + storage_interface + '.ipv4.address'</span>) <span class="op">|</span>
+  <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+<span class="kw">{% endif %}</span></pre>
+
+  <div class="grid">
+    <div class="card accent">
+      <h4>Glance + Ceph</h4>
+      <p>Set <code>glance_backend_ceph: yes</code>. Template adds <code>[glance_store] default_store = rbd</code> with pool and user from <code>ceph_glance_*</code> vars.</p>
+    </div>
+    <div class="card yellow">
+      <h4>Cinder + Ceph</h4>
+      <p><code>cinder_backend_ceph: yes</code>. Adds RBD backend section with keyring. Multiple Ceph backends supported via <code>cinder_backends</code> list.</p>
+    </div>
+    <div class="card orange">
+      <h4>Nova + Ceph</h4>
+      <p><code>nova_compute_virt_type</code> + <code>ceph_nova_*</code> vars. Ephemeral disks go to RBD. Live migration works across compute nodes sharing the same Ceph.</p>
+    </div>
+  </div>
+</section>
+
+<!-- KEYSTONE -->
+<section id="keystone">
+  <h2 class="sec">Keystone (Identity) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc keystone">keystone</span>
+
+  <h3>Templates</h3>
+  <table>
+    <tr><th>Template</th><th>Output</th><th>Purpose</th></tr>
+    <tr><td><code>keystone.conf.j2</code></td><td><code>/etc/keystone/keystone.conf</code></td><td>Main config: DB, cache, fernet, tokens</td></tr>
+    <tr><td><code>wsgi-keystone.conf.j2</code></td><td><code>/etc/apache2/sites-enabled/</code></td><td>Apache WSGI config for public/admin APIs</td></tr>
+    <tr><td><code>keystone-paste.ini.j2</code></td><td><code>/etc/keystone/</code></td><td>Paste pipeline middleware order</td></tr>
+    <tr><td><code>logging.conf.j2</code></td><td><code>/etc/keystone/</code></td><td>Log handlers, formatters</td></tr>
+  </table>
+
+  <div class="file-label">keystone.conf.j2 â€” key sections</div>
+  <pre>[DEFAULT]
+log_dir = /var/log/kolla/keystone
+<span class="kw">{% if</span> <span class="var">keystone_logging_debug</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+debug = True
+<span class="kw">{% endif %}</span>
+
+[database]
+connection = mysql+pymysql://keystone:<span class="kw">{{</span><span class="var">keystone_database_password</span><span class="kw">}}</span>@<span class="kw">{{</span><span class="var">database_address</span><span class="kw">}}</span>/<span class="kw">{{</span><span class="var">keystone_database_name</span><span class="kw">}}</span>
+
+[token]
+provider = fernet
+expiration = <span class="kw">{{</span> <span class="var">fernet_token_expiry</span> <span class="op">|</span> <span class="fn">default</span>(<span class="num">86400</span>) <span class="kw">}}</span>
+
+[fernet_tokens]
+key_repository = /etc/keystone/fernet-keys/
+max_active_keys = <span class="kw">{{</span> <span class="var">fernet_max_active_keys</span> <span class="op">|</span> <span class="fn">default</span>(<span class="num">3</span>) <span class="kw">}}</span>
+
+[cache]
+enabled = true
+backend = oslo_cache.memcache_pool
+memcache_servers = <span class="kw">{{</span> <span class="var">memcache_servers</span> <span class="kw">}}</span>
+
+[federation]
+<span class="kw">{% if</span> <span class="var">keystone_identity_providers</span> <span class="op">is</span> <span class="fn">defined</span> <span class="kw">%}</span>
+trusted_dashboard = <span class="kw">{{</span> <span class="var">keystone_trusted_dashboard</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span></pre>
+
+  <h3>Bootstrap Flow</h3>
+  <div class="pipe">
+    <div class="pipe-step"><div class="pipe-num">1</div><div class="pipe-content"><strong>DB sync</strong><p><code>keystone-manage db_sync</code> â€” runs once on first node</p></div></div>
+    <div class="pipe-step"><div class="pipe-num">2</div><div class="pipe-content"><strong>Fernet setup</strong><p><code>keystone-manage fernet_setup</code> â†’ keys written to <code>/etc/keystone/fernet-keys/</code>, synced to all nodes</p></div></div>
+    <div class="pipe-step"><div class="pipe-num g">3</div><div class="pipe-content"><strong>Bootstrap credentials</strong><p><code>keystone-manage bootstrap</code> creates admin user, service project, admin role. Password from <code>keystone_admin_password</code> in passwords.yml</p></div></div>
+    <div class="pipe-step"><div class="pipe-num g">4</div><div class="pipe-content"><strong>Service catalog</strong><p>Ansible tasks register all OpenStack service endpoints in Keystone. Each service's internal/external/admin URL is constructed from Jinja2-rendered vars.</p></div></div>
+  </div>
+
+  <h3>How other services authenticate to Keystone</h3>
+  <p>Every service config has a <code>[keystone_authtoken]</code> section rendered from the same template variables:</p>
+  <pre><span class="cm">{# Used in nova.conf.j2, neutron.conf.j2, cinder.conf.j2, etc #}</span>
+[keystone_authtoken]
+www_authenticate_uri = <span class="kw">{{</span> <span class="var">keystone_internal_url</span> <span class="kw">}}</span>
+auth_url = <span class="kw">{{</span> <span class="var">keystone_admin_url</span> <span class="kw">}}</span>
+auth_type = password
+project_domain_id = <span class="kw">{{</span> <span class="var">default_project_domain_id</span> <span class="kw">}}</span>
+user_domain_id = <span class="kw">{{</span> <span class="var">default_user_domain_id</span> <span class="kw">}}</span>
+project_name = service
+username = <span class="kw">{{</span> <span class="var">service_name</span> <span class="kw">}}</span>         <span class="cm">{# e.g. nova, neutron #}</span>
+password = <span class="kw">{{</span> <span class="var">service_name</span> <span class="kw">}}</span>_password  <span class="cm">{# from passwords.yml #}</span>
+memcache_servers = <span class="kw">{{</span> <span class="var">memcache_servers</span> <span class="kw">}}</span>
+cafile = <span class="kw">{{</span> <span class="var">openstack_cacert</span> <span class="kw">}}</span></pre>
+</section>
+
+<!-- GLANCE -->
+<section id="glance">
+  <h2 class="sec">Glance (Image Service) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc glance">glance</span>
+
+  <h3>Storage backend selection via Jinja2</h3>
+  <pre>[glance_store]
+<span class="kw">{% if</span> <span class="var">glance_backend_ceph</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+default_store = rbd
+stores = rbd
+rbd_store_pool = <span class="kw">{{</span> <span class="var">ceph_glance_pool_name</span> <span class="kw">}}</span>
+rbd_store_user = glance
+rbd_store_ceph_conf = /etc/ceph/ceph.conf
+rbd_store_chunk_size = 8
+<span class="kw">{% elif</span> <span class="var">glance_backend_swift</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+default_store = swift
+stores = swift
+swift_store_auth_address = <span class="kw">{{</span> <span class="var">keystone_internal_url</span> <span class="kw">}}</span>
+swift_store_user = service:glance
+swift_store_key = <span class="kw">{{</span> <span class="var">glance_keystone_password</span> <span class="kw">}}</span>
+swift_store_container = glance
+<span class="kw">{% elif</span> <span class="var">glance_backend_file</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+default_store = file
+filesystem_store_datadir = /var/lib/glance/images/
+<span class="kw">{% endif %}</span></pre>
+
+  <div class="alert info"><p><strong>Glance â†” Nova:</strong> Nova calls Glance API (via <code>glance_api_servers</code> in nova.conf) to download images for new instances. If Glance uses Ceph RBD and Nova also uses Ceph, Nova can do a direct Ceph clone â€” no network copy of the image data.</p></div>
+</section>
+
+<!-- NOVA -->
+<section id="nova">
+  <h2 class="sec">Nova (Compute) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc nova">nova-api</span> <span class="svc nova">nova-conductor</span> <span class="svc nova">nova-scheduler</span> <span class="svc nova">nova-compute</span> <span class="svc nova">nova-novncproxy</span>
+
+  <h3>Service Decomposition</h3>
+  <p>Nova splits into multiple containers, each rendered with the same <code>nova.conf</code> but different <code>config.json</code> (entrypoint) commands:</p>
+
+  <div class="grid">
+    <div class="card accent">
+      <h4>nova-api</h4>
+      <p>Serves REST API (port 8774). Talks to Keystone for auth, Neutron for network setup, Cinder for volumes. Config: <code>nova.conf</code> + WSGI conf.</p>
+    </div>
+    <div class="card purple">
+      <h4>nova-conductor</h4>
+      <p>Mediates DB access for nova-compute. Compute nodes never hit DB directly â€” conductor is the proxy. Prevents DB password leaking to hypervisor nodes.</p>
+    </div>
+    <div class="card green">
+      <h4>nova-scheduler</h4>
+      <p>Picks which compute host runs a new instance. Reads filters/weights from <code>nova.conf [filter_scheduler]</code> section â€” all Jinja2-rendered.</p>
+    </div>
+    <div class="card yellow">
+      <h4>nova-compute</h4>
+      <p>Runs on hypervisor nodes. Virt driver selected by <code>nova_compute_virt_type</code> (kvm/qemu/vmware). Different template blocks per driver type.</p>
+    </div>
+  </div>
+
+  <div class="file-label">nova.conf.j2 â€” compute driver selection</div>
+  <pre>[DEFAULT]
+compute_driver = <span class="kw">{{</span> <span class="var">nova_compute_virt_type</span> <span class="kw">}}</span>.LibvirtDriver
+my_ip = <span class="kw">{{</span> <span class="var">migration_interface_address</span> <span class="op">|</span> <span class="fn">default</span>(<span class="var">api_interface_address</span>) <span class="kw">}}</span>
+
+[libvirt]
+<span class="kw">{% if</span> <span class="var">nova_compute_virt_type</span> <span class="op">in</span> [<span class="str">'kvm'</span>, <span class="str">'qemu'</span>] <span class="kw">%}</span>
+virt_type = <span class="kw">{{</span> <span class="var">nova_compute_virt_type</span> <span class="kw">}}</span>
+<span class="kw">{% if</span> <span class="var">nova_backend_ceph</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+images_type = rbd
+images_rbd_pool = <span class="kw">{{</span> <span class="var">ceph_nova_pool_name</span> <span class="kw">}}</span>
+images_rbd_ceph_conf = /etc/ceph/ceph.conf
+rbd_user = nova
+rbd_secret_uuid = <span class="kw">{{</span> <span class="var">ceph_nova_keyring_uuid</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span>
+<span class="kw">{% endif %}</span>
+
+[neutron]
+url = <span class="kw">{{</span> <span class="var">neutron_url</span> <span class="kw">}}</span>
+metadata_proxy_shared_secret = <span class="kw">{{</span> <span class="var">metadata_secret</span> <span class="kw">}}</span>
+service_metadata_proxy = true
+
+[glance]
+api_servers = <span class="kw">{{</span> <span class="var">glance_internal_endpoint</span> <span class="kw">}}</span>
+
+[cinder]
+os_region_name = <span class="kw">{{</span> <span class="var">openstack_region_name</span> <span class="kw">}}</span></pre>
+
+  <h3>novncproxy Template</h3>
+  <pre><span class="cm"># nova.conf.j2 â€” VNC console</span>
+[vnc]
+<span class="kw">{% if</span> <span class="var">nova_console_type</span> <span class="op">==</span> <span class="str">'novnc'</span> <span class="kw">%}</span>
+enabled = true
+server_listen = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+server_proxyclient_address = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+novncproxy_host = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+novncproxy_port = <span class="kw">{{</span> <span class="var">nova_novncproxy_port</span> <span class="kw">}}</span>
+novncproxy_base_url = <span class="kw">{{</span> <span class="var">nova_novncproxy_base_url</span> <span class="kw">}}</span>
+<span class="kw">{% else %}</span>
+enabled = false
+<span class="kw">{% endif %}</span></pre>
+</section>
+
+<!-- NEUTRON -->
+<section id="neutron">
+  <h2 class="sec">Neutron (Network) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc neutron">neutron-server</span> <span class="svc neutron">neutron-dhcp-agent</span> <span class="svc neutron">neutron-l3-agent</span> <span class="svc neutron">neutron-openvswitch-agent</span> <span class="svc neutron">neutron-metadata-agent</span>
+
+  <h3>Plugin Selection via Jinja2</h3>
+  <p>Neutron's core plugin and mechanism drivers are templated based on <code>neutron_plugin_agent</code>:</p>
+
+  <div class="file-label">neutron.conf.j2</div>
+  <pre>[DEFAULT]
+core_plugin = ml2
+service_plugins = <span class="kw">{{</span> <span class="var">neutron_service_plugins</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+transport_url = <span class="kw">{{</span> <span class="var">rpc_transport_url</span> <span class="kw">}}</span>
+notify_nova_on_port_status_changes = true
+notify_nova_on_port_data_changes = true
+
+[nova]
+auth_url = <span class="kw">{{</span> <span class="var">keystone_admin_url</span> <span class="kw">}}</span>
+username = nova
+password = <span class="kw">{{</span> <span class="var">nova_keystone_password</span> <span class="kw">}}</span></pre>
+
+  <div class="file-label">ml2_conf.ini.j2 â€” mechanism driver selection</div>
+  <pre>[ml2]
+type_drivers = <span class="kw">{{</span> <span class="var">neutron_type_drivers</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+tenant_network_types = <span class="kw">{{</span> <span class="var">neutron_tenant_network_types</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+mechanism_drivers = <span class="kw">{{</span> <span class="var">neutron_mechanism_drivers</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+
+[ml2_type_vxlan]
+<span class="kw">{% if</span> <span class="str">'vxlan'</span> <span class="op">in</span> <span class="var">neutron_type_drivers</span> <span class="kw">%}</span>
+vni_ranges = <span class="kw">{{</span> <span class="var">neutron_vni_ranges</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span>
+
+[ovs]
+<span class="kw">{% if</span> <span class="var">neutron_plugin_agent</span> <span class="op">==</span> <span class="str">'openvswitch'</span> <span class="kw">%}</span>
+bridge_mappings = <span class="kw">{{</span> <span class="var">neutron_bridge_name</span> <span class="kw">}}</span>:<span class="kw">{{</span> <span class="var">neutron_external_interface</span> <span class="kw">}}</span>
+local_ip = <span class="kw">{{</span> <span class="var">tunnel_interface_address</span> <span class="kw">}}</span>
+<span class="kw">{% elif</span> <span class="var">neutron_plugin_agent</span> <span class="op">==</span> <span class="str">'linuxbridge'</span> <span class="kw">%}</span>
+physical_interface_mappings = physnet1:<span class="kw">{{</span> <span class="var">neutron_external_interface</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span></pre>
+
+  <div class="alert warn"><p><strong>Network interfaces matter:</strong> <code>neutron_external_interface</code> (e.g. <code>eth1</code>) is the physical interface for provider networks. <code>tunnel_interface</code> is used for overlay (VXLAN) tunnels. Both must be set correctly in <code>globals.yml</code> or Neutron configs will be wrong.</p></div>
+
+  <h3>Metadata Agent</h3>
+  <pre><span class="cm"># neutron-metadata-agent.ini.j2</span>
+[DEFAULT]
+nova_metadata_host = <span class="kw">{{</span> <span class="var">nova_metadata_host</span> <span class="kw">}}</span>
+nova_metadata_port = <span class="kw">{{</span> <span class="var">nova_metadata_port</span> <span class="kw">}}</span>
+metadata_proxy_shared_secret = <span class="kw">{{</span> <span class="var">metadata_secret</span> <span class="kw">}}</span></pre>
+  <p>The <code>metadata_secret</code> must match the value in <code>nova.conf [neutron]</code> â€” both rendered from the same <code>passwords.yml</code> variable.</p>
+</section>
+
+<!-- CINDER -->
+<section id="cinder">
+  <h2 class="sec">Cinder (Block Storage) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc cinder">cinder-api</span> <span class="svc cinder">cinder-scheduler</span> <span class="svc cinder">cinder-volume</span> <span class="svc cinder">cinder-backup</span>
+
+  <div class="file-label">cinder.conf.j2 â€” multi-backend support</div>
+  <pre>[DEFAULT]
+enabled_backends = <span class="kw">{{</span> <span class="var">cinder_backends</span> <span class="op">|</span> <span class="fn">map</span>(attribute=<span class="str">'name'</span>) <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+
+<span class="kw">{% for</span> <span class="var">backend</span> <span class="op">in</span> <span class="var">cinder_backends</span> <span class="kw">%}</span>
+[<span class="kw">{{</span> <span class="var">backend.name</span> <span class="kw">}}</span>]
+volume_driver = <span class="kw">{{</span> <span class="var">backend.volume_driver</span> <span class="kw">}}</span>
+volume_backend_name = <span class="kw">{{</span> <span class="var">backend.name</span> <span class="kw">}}</span>
+<span class="kw">{% if</span> <span class="var">backend.volume_driver</span> <span class="op">==</span> <span class="str">'cinder.volume.drivers.rbd.RBDDriver'</span> <span class="kw">%}</span>
+rbd_pool = <span class="kw">{{</span> <span class="var">backend.rbd_pool</span> <span class="op">|</span> <span class="fn">default</span>(<span class="var">ceph_cinder_pool_name</span>) <span class="kw">}}</span>
+rbd_ceph_conf = /etc/ceph/ceph.conf
+rbd_user = cinder
+rbd_secret_uuid = <span class="kw">{{</span> <span class="var">ceph_cinder_keyring_uuid</span> <span class="kw">}}</span>
+<span class="kw">{% elif</span> <span class="var">backend.volume_driver</span> <span class="op">==</span> <span class="str">'cinder.volume.drivers.lvm.LVMVolumeDriver'</span> <span class="kw">%}</span>
+volume_group = <span class="kw">{{</span> <span class="var">backend.volume_group</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">'cinder-volumes'</span>) <span class="kw">}}</span>
+iscsi_protocol = iscsi
+iscsi_helper = tgtadm
+<span class="kw">{% endif %}</span>
+<span class="kw">{% endfor %}</span></pre>
+
+  <div class="alert info"><p><strong>Cinder â†” Nova:</strong> Nova calls Cinder to attach volumes. The attachment flow goes: Nova API â†’ Cinder API (attach) â†’ Cinder volume (connects block device) â†’ Nova compute (maps to VM). All service URLs rendered from the same Jinja2 variable set.</p></div>
+</section>
+
+<!-- HEAT -->
+<section id="heat">
+  <h2 class="sec">Heat (Orchestration) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc heat">heat-api</span> <span class="svc heat">heat-api-cfn</span> <span class="svc heat">heat-engine</span>
+
+  <div class="file-label">heat.conf.j2 â€” key sections</div>
+  <pre>[DEFAULT]
+heat_metadata_server_url = <span class="kw">{{</span> <span class="var">heat_api_url</span> <span class="kw">}}</span>
+heat_waitcondition_server_url = <span class="kw">{{</span> <span class="var">heat_api_cfn_url</span> <span class="kw">}}</span>
+num_engine_workers = <span class="kw">{{</span> <span class="var">openstack_service_workers</span> <span class="kw">}}</span>
+stack_domain_admin = heat_domain_admin
+stack_domain_admin_password = <span class="kw">{{</span> <span class="var">heat_domain_admin_password</span> <span class="kw">}}</span>
+stack_user_domain_name = heat
+
+[trustee]
+auth_url = <span class="kw">{{</span> <span class="var">keystone_internal_url</span> <span class="kw">}}</span>
+username = heat_trustee
+password = <span class="kw">{{</span> <span class="var">heat_trustee_password</span> <span class="kw">}}</span></pre>
+</section>
+
+<!-- HORIZON -->
+<section id="horizon">
+  <h2 class="sec">Horizon (Dashboard) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc horizon">horizon</span>
+
+  <p>Horizon is a Django app. Kolla renders its <code>local_settings.py</code> â€” a Python file, not INI. Jinja2 is still used.</p>
+
+  <div class="file-label">roles/horizon/templates/local_settings.j2 (Python file rendered by Jinja2)</div>
+  <pre>OPENSTACK_HOST = <span class="str">"{{ kolla_internal_fqdn }}"</span>
+OPENSTACK_KEYSTONE_URL = <span class="str">"{{ keystone_internal_url }}"</span>
+OPENSTACK_KEYSTONE_DEFAULT_ROLE = <span class="str">"{{ keystone_default_user_role }}"</span>
+
+<span class="kw">{% if</span> <span class="var">horizon_backend_database</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+SESSION_ENGINE = <span class="str">'django.contrib.sessions.backends.db'</span>
+DATABASES = {
+    <span class="str">'default'</span>: {
+        <span class="str">'ENGINE'</span>: <span class="str">'django.db.backends.mysql'</span>,
+        <span class="str">'HOST'</span>: <span class="str">'{{ database_address }}'</span>,
+        <span class="str">'NAME'</span>: <span class="str">'horizon'</span>,
+        <span class="str">'USER'</span>: <span class="str">'horizon'</span>,
+        <span class="str">'PASSWORD'</span>: <span class="str">'{{ horizon_database_password }}'</span>,
+    }
+}
+<span class="kw">{% else %}</span>
+SESSION_ENGINE = <span class="str">'django.contrib.sessions.backends.cache'</span>
+CACHES = { <span class="str">'default'</span>: { <span class="str">'BACKEND'</span>: <span class="str">'django.core.cache.backends.memcached.MemcachedCache'</span>,
+    <span class="str">'LOCATION'</span>: <span class="str">'{{ memcache_servers }}'</span> }}
+<span class="kw">{% endif %}</span>
+
+OPENSTACK_SSL_NO_VERIFY = <span class="kw">{{</span> <span class="str">'False'</span> <span class="op">if</span> <span class="var">kolla_enable_tls_internal</span> <span class="op">|</span> <span class="fn">bool</span> <span class="op">else</span> <span class="str">'True'</span> <span class="kw">}}</span>
+COMPRESS_OFFLINE = True</pre>
+</section>
+
+<!-- SWIFT -->
+<section id="swift">
+  <h2 class="sec">Swift (Object Storage) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc swift">swift-proxy-server</span> <span class="svc swift">swift-account-server</span> <span class="svc swift">swift-container-server</span> <span class="svc swift">swift-object-server</span>
+
+  <p>Swift has a more complex template structure because it requires ring files and separate configs per server type.</p>
+
+  <div class="file-label">proxy-server.conf.j2</div>
+  <pre>[DEFAULT]
+bind_port = <span class="kw">{{</span> <span class="var">swift_proxy_server_port</span> <span class="kw">}}</span>
+workers = <span class="kw">{{</span> <span class="var">swift_object_server_workers</span> <span class="op">|</span> <span class="fn">default</span>(<span class="var">ansible_processor_vcpus</span>) <span class="kw">}}</span>
+
+[pipeline:main]
+pipeline = catch_errors gatekeeper healthcheck proxy-logging<span class="kw">{% if</span> <span class="var">enable_swift_s3api</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span> s3api s3token<span class="kw">{% endif %}</span> authtoken keystoneauth proxy-server
+
+[filter:keystoneauth]
+use = egg:swift#keystoneauth
+operator_roles = <span class="kw">{{</span> <span class="var">swift_operator_roles</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span></pre>
+
+  <div class="alert warn"><p><strong>Ring files:</strong> Swift ring files (<code>account.ring.gz</code>, <code>container.ring.gz</code>, <code>object.ring.gz</code>) are <em>not</em> Jinja2-rendered â€” they are binary files generated by <code>swift-ring-builder</code>. Kolla-Ansible generates them in the bootstrap phase and copies them to all nodes.</p></div>
+</section>
+
+<!-- OCTAVIA -->
+<section id="octavia">
+  <h2 class="sec">Octavia (LBaaS) <span class="tag">OpenStack Service</span></h2>
+  <span class="svc neutron">octavia-api</span> <span class="svc neutron">octavia-worker</span> <span class="svc neutron">octavia-health-manager</span> <span class="svc neutron">octavia-housekeeping</span>
+
+  <div class="file-label">octavia.conf.j2 â€” amphora driver config</div>
+  <pre>[DEFAULT]
+transport_url = <span class="kw">{{</span> <span class="var">rpc_transport_url</span> <span class="kw">}}</span>
+
+[api_settings]
+bind_host = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+bind_port = <span class="kw">{{</span> <span class="var">octavia_api_port</span> <span class="kw">}}</span>
+
+[controller_worker]
+amp_image_owner_id = <span class="kw">{{</span> <span class="var">octavia_amp_image_owner_id</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">''</span>) <span class="kw">}}</span>
+amp_secgroup_list = <span class="kw">{{</span> <span class="var">octavia_amp_secgroup_list</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">''</span>) <span class="kw">}}</span>
+amp_flavor_id = <span class="kw">{{</span> <span class="var">octavia_amp_flavor_id</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">''</span>) <span class="kw">}}</span>
+network_driver = allowed_address_pairs_driver
+compute_driver = compute_nova_driver
+amphorae_driver = amphora_haproxy_rest_driver
+
+[certificates]
+cert_manager = barbican_cert_manager
+<span class="kw">{% if</span> <span class="var">enable_barbican</span> <span class="op">|</span> <span class="fn">bool</span> <span class="kw">%}</span>
+barbican_auth = barbican_acl_auth
+<span class="kw">{% endif %}</span></pre>
+</section>
+
+<!-- BARBICAN -->
+<section id="barbican">
+  <h2 class="sec">Barbican (Secrets Manager) <span class="tag">OpenStack Service</span></h2>
+
+  <div class="file-label">barbican.conf.j2</div>
+  <pre>[secretstore]
+<span class="kw">{% if</span> <span class="var">barbican_backend</span> <span class="op">==</span> <span class="str">'simple_crypto'</span> <span class="kw">%}</span>
+enabled_secretstore_plugins = store_crypto
+[crypto]
+enabled_crypto_plugins = simple_crypto
+[simple_crypto_plugin]
+kek = <span class="str">"{{ barbican_crypto_key }}"</span>
+<span class="kw">{% elif</span> <span class="var">barbican_backend</span> <span class="op">==</span> <span class="str">'vault'</span> <span class="kw">%}</span>
+enabled_secretstore_plugins = vault_plugin
+[vault_plugin]
+vault_url = <span class="kw">{{</span> <span class="var">barbican_vault_url</span> <span class="kw">}}</span>
+root_token_id = <span class="kw">{{</span> <span class="var">barbican_vault_token</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span></pre>
+</section>
+
+<!-- DESIGNATE -->
+<section id="designate">
+  <h2 class="sec">Designate (DNS) <span class="tag">OpenStack Service</span></h2>
+
+  <div class="file-label">designate.conf.j2</div>
+  <pre>[service:central]
+backends = <span class="kw">{{</span> <span class="var">designate_backend</span> <span class="kw">}}</span>
+<span class="kw">{% if</span> <span class="var">designate_backend</span> <span class="op">==</span> <span class="str">'bind9'</span> <span class="kw">%}</span>
+[backend:impl_bind9]
+rndc_host = <span class="kw">{{</span> <span class="var">designate_bind9_host</span> <span class="op">|</span> <span class="fn">default</span>(<span class="var">api_interface_address</span>) <span class="kw">}}</span>
+rndc_port = 953
+rndc_key_file = /etc/designate/rndc.key
+<span class="kw">{% elif</span> <span class="var">designate_backend</span> <span class="op">==</span> <span class="str">'pdns4'</span> <span class="kw">%}</span>
+[backend:impl_pdns4]
+host = <span class="kw">{{</span> <span class="var">designate_pdns_host</span> <span class="kw">}}</span>
+port = 8081
+api_endpoint = http://<span class="kw">{{</span><span class="var">designate_pdns_host</span><span class="kw">}}</span>:8081
+api_token = <span class="kw">{{</span> <span class="var">designate_pdns_api_token</span> <span class="kw">}}</span>
+<span class="kw">{% endif %}</span></pre>
+</section>
+
+<!-- IRONIC -->
+<section id="ironic">
+  <h2 class="sec">Ironic (Bare Metal) <span class="tag">OpenStack Service</span></h2>
+
+  <div class="file-label">ironic.conf.j2 â€” conductor and deploy drivers</div>
+  <pre>[DEFAULT]
+enabled_network_interfaces = <span class="kw">{{</span> <span class="var">ironic_enabled_network_interfaces</span> <span class="kw">}}</span>
+default_network_interface = <span class="kw">{{</span> <span class="var">ironic_default_network_interface</span> <span class="kw">}}</span>
+enabled_hardware_types = <span class="kw">{{</span> <span class="var">ironic_enabled_hardware_types</span> <span class="op">|</span> <span class="fn">join</span>(<span class="str">','</span>) <span class="kw">}}</span>
+
+[neutron]
+cleaning_network = <span class="kw">{{</span> <span class="var">ironic_cleaning_network</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">''</span>) <span class="kw">}}</span>
+provisioning_network = <span class="kw">{{</span> <span class="var">ironic_provisioning_network</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">''</span>) <span class="kw">}}</span>
+
+[dhcp]
+dhcp_provider = <span class="kw">{{</span> <span class="var">ironic_dhcp_provider</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">'neutron'</span>) <span class="kw">}}</span>
+
+[deploy]
+http_url = http://<span class="kw">{{</span><span class="var">api_interface_address</span><span class="kw">}}</span>:<span class="kw">{{</span><span class="var">ironic_http_port</span><span class="kw">}}</span>
+http_root = /var/lib/ironic/httpboot</pre>
+</section>
+
+<!-- MAGNUM -->
+<section id="magnum">
+  <h2 class="sec">Magnum (Container Infra) <span class="tag">OpenStack Service</span></h2>
+
+  <div class="file-label">magnum.conf.j2</div>
+  <pre>[api]
+host = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>
+port = <span class="kw">{{</span> <span class="var">magnum_api_port</span> <span class="kw">}}</span>
+
+[certificates]
+cert_manager_type = <span class="kw">{{</span> <span class="var">magnum_cert_manager</span> <span class="op">|</span> <span class="fn">default</span>(<span class="str">'barbican'</span>) <span class="kw">}}</span>
+
+[cinder_client]
+region_name = <span class="kw">{{</span> <span class="var">openstack_region_name</span> <span class="kw">}}</span>
+
+[cluster_heat]
+orchestration_url = <span class="kw">{{</span> <span class="var">heat_internal_endpoint</span> <span class="kw">}}</span></pre>
+</section>
+
+<!-- SERVICE INTERCONNECTS -->
+
+<!-- WIREFRAMES + FLOWS -->
+<section id="wireframes">
+  <h2 class="sec">Wireframes + Service Flows <span class="tag">Topology</span></h2>
+  <p>Compact maps of where services connect, which containers are involved, and which path a feature follows.</p>
+  <h3>Control-plane topology</h3>
+  <div class="wire"><b>client / SDK / Horizon</b>
+        |
+        v
+<span class="api">[haproxy]</span> VIP frontends
+  |--> <span class="api">[keystone]</span> -> <span class="db">[mariadb]</span> + <span class="ok">[memcached]</span>
+  |--> <span class="api">[nova-api]</span> -> <span class="mq">[rabbitmq]</span> -> scheduler/conductor/compute
+  |--> <span class="api">[neutron-server]</span> -> <span class="mq">[rabbitmq]</span> -> ovs/linuxbridge/ovn agents
+  |--> <span class="api">[glance-api]</span> -> <span class="db">[mariadb]</span> -> file/ceph/swift/cinder
+  |--> <span class="api">[cinder-api]</span> -> <span class="mq">[rabbitmq]</span> -> cinder-volume/backend
+  |--> <span class="api">[heat-api]</span> -> nova/neutron/cinder/glance/keystone</div>
+  <h3>Boot VM: service trace</h3>
+  <div class="wire">POST /servers
+ -> nova-api: auth, quota, request
+ -> rabbitmq RPC
+ -> nova-scheduler: pick host using placement
+ -> nova-conductor: DB-safe orchestration
+ -> nova-compute: claim host resources
+ -> neutron-server: create/bind port
+ -> neutron agent: program OVS/LinuxBridge/OVN
+ -> glance-api/cinder-api: image or boot volume
+ -> libvirt/qemu: spawn VM
+ -> nova-compute reports ACTIVE or ERROR</div>
+  <h3>Nova-compute to Neutron</h3>
+  <div class="wire"><span class="api">[nova-compute]</span> --REST--> <span class="net">[neutron-server]</span>
+       |                         |-- DB: ports, networks, subnets, SGs
+       |                         |-- RPC: agent notifications
+       v
+libvirt tap -> br-int/bridge -> VXLAN/Geneve/provider bridge -> remote/external network</div>
+  <h3>Volume attach</h3>
+  <div class="wire">nova-api -> cinder-api -> rabbitmq -> cinder-volume -> storage backend
+                                  ^
+                                  |
+                            nova-compute/os-brick -> libvirt attach</div>
+</section>
+
+<section id="endpoint-port-map">
+  <h2 class="sec">Endpoints + Container Ports <span class="tag">API Map</span></h2>
+  <table class="mini">
+    <tr><th>Service</th><th>Containers</th><th>Common API</th><th>Port</th><th>Connects to</th></tr>
+    <tr><td>Keystone</td><td>keystone</td><td><code>/v3</code></td><td>5000</td><td>DB, memcached, all services</td></tr>
+    <tr><td>Nova</td><td>api, scheduler, conductor, compute, novncproxy</td><td><code>/v2.1</code></td><td>8774</td><td>Placement, Neutron, Glance, Cinder, DB, MQ, libvirt</td></tr>
+    <tr><td>Placement</td><td>placement-api</td><td><code>/resource_providers</code></td><td>8780</td><td>Nova, DB</td></tr>
+    <tr><td>Neutron</td><td>server, agents</td><td><code>/v2.0/ports</code></td><td>9696</td><td>Nova, DB, MQ, OVS/LinuxBridge/OVN</td></tr>
+    <tr><td>Glance</td><td>glance-api</td><td><code>/v2/images</code></td><td>9292</td><td>DB, file/Ceph/Swift/Cinder</td></tr>
+    <tr><td>Cinder</td><td>api, scheduler, volume, backup</td><td><code>/v3/{project_id}/volumes</code></td><td>8776</td><td>Nova, Glance, DB, MQ, backend</td></tr>
+    <tr><td>Heat</td><td>api, engine, cfn-api</td><td><code>/v1/{project_id}/stacks</code></td><td>8004</td><td>Nova, Neutron, Cinder, Glance</td></tr>
+    <tr><td>Horizon</td><td>horizon</td><td><code>/</code></td><td>80/443</td><td>Keystone, service APIs</td></tr>
+    <tr><td>Swift</td><td>proxy, account, container, object</td><td><code>/v1/{account}</code></td><td>8080</td><td>Keystone, rings, storage nodes</td></tr>
+    <tr><td>Octavia</td><td>api, worker, health-manager, housekeeping</td><td><code>/v2/lbaas/loadbalancers</code></td><td>9876</td><td>Nova, Neutron, Glance, Barbican</td></tr>
+    <tr><td>Barbican</td><td>api, worker, listener</td><td><code>/v1/secrets</code></td><td>9311</td><td>DB, crypto/Vault/HSM</td></tr>
+    <tr><td>Designate</td><td>api, central, mdns, worker, producer</td><td><code>/v2/zones</code></td><td>9001</td><td>DB, MQ, Bind9/PowerDNS</td></tr>
+    <tr><td>Ironic</td><td>api, conductor, inspector, dnsmasq, tftp/http</td><td><code>/v1/nodes</code></td><td>6385</td><td>Nova, Neutron, Glance, BMCs</td></tr>
+    <tr><td>Magnum</td><td>api, conductor</td><td><code>/v1/clusters</code></td><td>9511</td><td>Heat, Barbican, Nova, Neutron, Cinder</td></tr>
+  </table>
+  <div class="alert warn"><p><strong>Exact ports/endpoints:</strong> confirm rendered <code>haproxy.cfg</code> and <code>*_port</code> variables for your release and TLS mode.</p></div>
+</section>
+
+<section id="jinja-filters">
+  <h2 class="sec">Jinja2 Filters + Helpers <span class="tag">Mechanics</span></h2>
+  <table class="mini">
+    <tr><th>Helper</th><th>Use</th><th>Impact</th></tr>
+    <tr><td><code>default()</code></td><td>fallback values</td><td>avoids undefined-variable render failures</td></tr>
+    <tr><td><code>bool</code></td><td>normalize yes/no strings</td><td>stable feature flags</td></tr>
+    <tr><td><code>join</code></td><td>list to config string</td><td>driver lists, host lists</td></tr>
+    <tr><td><code>combine</code></td><td>merge dicts</td><td>service dict overrides</td></tr>
+    <tr><td><code>extract</code></td><td>read hostvars/groups</td><td>peer lists for DB/MQ/cache</td></tr>
+    <tr><td><code>put_address_in_context('url')</code></td><td>IPv6 URL brackets</td><td>valid endpoint URLs</td></tr>
+    <tr><td><code>select_services_enabled_and_mapped_to_host</code></td><td>enabled + host-mapped container filter</td><td>renders relevant <code>config.json</code> files</td></tr>
+  </table>
+  <div class="wire">vars -> Jinja filters -> rendered config -> merge_configs overlay -> config.json -> kolla_start -> final in-container paths</div>
+</section>
+
+<section id="reconfigure-upgrade">
+  <h2 class="sec">Deploy, Reconfigure, Upgrade <span class="tag">Lifecycle</span></h2>
+  <div class="wire">deploy/reconfigure
+ -> load inventory + globals + passwords + role defaults
+ -> render templates under node_config_directory
+ -> compare with existing files
+ -> changed=true triggers restart/reload handler
+ -> container starts with /var/lib/kolla/config_files
+ -> kolla_start copies files, applies owner/perm, execs service</div>
+  <ul class="tight">
+    <li><strong>Deploy:</strong> bootstrap DBs, users, endpoints, configs, images, containers.</li>
+    <li><strong>Reconfigure:</strong> rerender and restart only changed services.</li>
+    <li><strong>Upgrade:</strong> pull new images, run migrations, restart in dependency order.</li>
+  </ul>
+</section>
+
+<section id="error-flow-matrix">
+  <h2 class="sec">Error Handling Matrix <span class="tag">Failure Classes</span></h2>
+  <table class="mini">
+    <tr><th>Failure</th><th>Detected by</th><th>Result</th><th>Check</th></tr>
+    <tr><td>Bad/missing var</td><td>Jinja/Ansible</td><td>play fails before restart</td><td>template, vars precedence</td></tr>
+    <tr><td>Bad service config</td><td>service startup</td><td>container exit/API 500</td><td><code>/var/log/kolla/&lt;svc&gt;/</code></td></tr>
+    <tr><td>DB down</td><td>oslo.db</td><td>500/retry/degraded</td><td>MariaDB + service logs</td></tr>
+    <tr><td>RabbitMQ down</td><td>oslo.messaging</td><td>RPC timeout/stuck workflow</td><td>RabbitMQ + RPC logs</td></tr>
+    <tr><td>Auth failure</td><td>Keystone middleware</td><td>401/403/service auth fail</td><td>Keystone + <code>[keystone_authtoken]</code></td></tr>
+    <tr><td>HAProxy backend down</td><td>health check</td><td>503 at VIP</td><td>HAProxy stats/logs</td></tr>
+    <tr><td>Neutron bind fail</td><td>ML2/Nova</td><td>VM ERROR or port DOWN</td><td>nova-compute, neutron-server, agent logs</td></tr>
+    <tr><td>Storage backend fail</td><td>driver</td><td>image/volume/boot fail</td><td>glance/cinder/nova logs</td></tr>
+    <tr><td>TLS mismatch</td><td>HTTP client</td><td>SSL failure/503</td><td>certs, CA, endpoint URL</td></tr>
+  </table>
+</section>
+
+
+<section id="deep-service-catalogue">
+  <h2 class="sec">Deep Service Catalogue <span class="tag">Containers + Templates</span></h2>
+  <p>This catalogue links each major service to its Kolla containers, important templates, generated config, service dependencies, and common failure surface.</p>
+  <table class="mini">
+    <tr><th>Service</th><th>Kolla containers</th><th>Main templates/configs</th><th>Key variables</th><th>Runtime dependencies</th><th>Common failure surface</th></tr>
+    <tr><td>Keystone</td><td>keystone, keystone-fernet</td><td><code>keystone.conf.j2</code>, Apache/WSGI, fernet credential/key setup</td><td><code>keystone_*_url</code>, <code>admin_token</code>, fernet vars, DB password</td><td>MariaDB, memcached, HAProxy, certs</td><td>401/403, token cache failure, DB migration failure, fernet key sync drift</td></tr>
+    <tr><td>Nova</td><td>nova-api, nova-scheduler, nova-conductor, nova-compute, nova-novncproxy, nova-serialproxy</td><td><code>nova.conf.j2</code>, <code>nova-api.conf.j2</code>, <code>config.json.j2</code>, libvirt/qemu configs</td><td><code>nova_compute_virt_type</code>, <code>nova_console</code>, <code>metadata_secret</code>, <code>placement_internal_url</code></td><td>Keystone, Placement, Neutron, Glance, Cinder, RabbitMQ, DB, libvirt</td><td>No valid host, port bind fail, RPC timeout, image fetch fail, libvirt spawn fail</td></tr>
+    <tr><td>Placement</td><td>placement-api</td><td><code>placement.conf.j2</code>, WSGI</td><td><code>placement_*_url</code>, DB password</td><td>Keystone, MariaDB, Nova</td><td>resource provider sync fail, allocation conflicts, auth/catalog mismatch</td></tr>
+    <tr><td>Neutron</td><td>neutron-server, dhcp-agent, l3-agent, metadata-agent, openvswitch-agent/linuxbridge-agent/ovn agents</td><td><code>neutron.conf.j2</code>, <code>ml2_conf.ini.j2</code>, agent configs, metadata config</td><td><code>neutron_plugin_agent</code>, <code>neutron_ml2_*</code>, <code>tunnel_interface_address</code>, <code>metadata_secret</code></td><td>Keystone, Nova, RabbitMQ, DB, OVS/LinuxBridge/OVN, namespaces</td><td>port binding fail, DHCP fail, metadata 404/401, router namespace fail, tunnel mismatch</td></tr>
+    <tr><td>Glance</td><td>glance-api</td><td><code>glance-api.conf.j2</code>, backend-specific snippets</td><td><code>glance_backend_*</code>, <code>ceph_glance_pool_name</code>, Swift/Cinder backend vars</td><td>Keystone, DB, storage backend, optional Ceph/Swift/Cinder</td><td>image upload/download fail, backend credential fail, RBD pool missing, schema migration fail</td></tr>
+    <tr><td>Cinder</td><td>cinder-api, cinder-scheduler, cinder-volume, cinder-backup</td><td><code>cinder.conf.j2</code>, backend config fragments</td><td><code>cinder_enabled_backends</code>, <code>cinder_backend_*</code>, Ceph/iSCSI/NFS/vendor vars</td><td>Keystone, DB, RabbitMQ, Nova, Glance, storage backend</td><td>volume create stuck/error, attach fail, backend driver fail, target helper fail</td></tr>
+    <tr><td>Heat</td><td>heat-api, heat-api-cfn, heat-engine</td><td><code>heat.conf.j2</code></td><td><code>heat_*_url</code>, trustee/domain/user vars</td><td>Keystone, DB, RabbitMQ, Nova, Neutron, Cinder, Glance</td><td>stack rollback, auth trust fail, nested resource timeout, service API failure</td></tr>
+    <tr><td>Horizon</td><td>horizon</td><td><code>local_settings.py.j2</code>, Apache configs</td><td><code>horizon_* </code>, <code>openstack_region_name</code>, Keystone URL</td><td>Keystone, service catalog, memcached, TLS</td><td>login loop, CSRF/cookie issue, wrong catalog endpoint, SSL verify fail</td></tr>
+    <tr><td>Swift</td><td>swift-proxy-server, account/container/object servers, rsync, recon</td><td>proxy/account/container/object configs, rings</td><td><code>swift_hash_path_suffix</code>, storage policies, ring vars</td><td>Keystone, storage disks, ring files, rsync</td><td>ring mismatch, device unavailable, replication lag, proxy auth fail</td></tr>
+    <tr><td>Octavia</td><td>octavia-api, worker, health-manager, housekeeping</td><td><code>octavia.conf.j2</code>, cert/client CA configs</td><td><code>octavia_amp_*</code>, <code>octavia_network_*</code>, Barbican/Castellan vars</td><td>Keystone, Nova, Neutron, Glance, Barbican, RabbitMQ, DB</td><td>amphora boot fail, management network fail, health heartbeat loss, cert/secret fail</td></tr>
+    <tr><td>Barbican</td><td>barbican-api, worker, keystone-listener</td><td><code>barbican.conf.j2</code></td><td><code>barbican_backend</code>, crypto/Vault/HSM vars</td><td>Keystone, DB, secret backend</td><td>secret decrypt fail, plugin misconfig, Vault/HSM auth fail</td></tr>
+    <tr><td>Designate</td><td>designate-api, central, mdns, worker, producer, sink</td><td><code>designate.conf.j2</code>, backend pool configs</td><td><code>designate_backend</code>, Bind9/PowerDNS vars</td><td>Keystone, DB, RabbitMQ, DNS backend</td><td>zone stuck pending, backend update fail, RNDC/API token fail</td></tr>
+    <tr><td>Ironic</td><td>ironic-api, conductor, inspector, dnsmasq, tftp, http</td><td><code>ironic.conf.j2</code>, inspector configs, PXE/iPXE configs</td><td><code>ironic_enabled_hardware_types</code>, network/interface vars, deploy image vars</td><td>Keystone, Neutron, Glance, Nova, BMC/IPMI/Redfish, TFTP/HTTP</td><td>node cleaning fail, deploy timeout, BMC auth fail, PXE/DHCP fail</td></tr>
+    <tr><td>Magnum</td><td>magnum-api, magnum-conductor</td><td><code>magnum.conf.j2</code></td><td><code>magnum_cert_manager</code>, Heat/Barbican endpoint vars</td><td>Heat, Keystone, Barbican, Nova, Neutron, Cinder</td><td>cluster create fail, Heat stack fail, cert manager fail, image/flavor/network missing</td></tr>
+  </table>
+</section>
+
+<section id="api-route-catalogue">
+  <h2 class="sec">API Route Catalogue <span class="tag">Route Families</span></h2>
+  <p>These are the route families operators trace most often. Full route lists live in each OpenStack service API reference and may vary by microversion.</p>
+  <table class="mini">
+    <tr><th>Service</th><th>Feature</th><th>Route family</th><th>Backend flow</th></tr>
+    <tr><td>Keystone</td><td>Auth token</td><td><code>POST /v3/auth/tokens</code></td><td>keystone -> DB/cache -> token provider</td></tr>
+    <tr><td>Keystone</td><td>Catalog/projects/users</td><td><code>/v3/services</code>, <code>/v3/endpoints</code>, <code>/v3/projects</code>, <code>/v3/users</code></td><td>keystone -> DB</td></tr>
+    <tr><td>Nova</td><td>Server lifecycle</td><td><code>/v2.1/servers</code>, <code>/servers/{id}/action</code></td><td>api -> conductor/scheduler/compute -> neutron/glance/cinder</td></tr>
+    <tr><td>Nova</td><td>Consoles/metadata</td><td><code>/servers/{id}/remote-consoles</code>, metadata proxy paths</td><td>api/proxy -> compute/consoleauth path</td></tr>
+    <tr><td>Placement</td><td>Scheduling inventory</td><td><code>/resource_providers</code>, <code>/allocations</code>, <code>/traits</code></td><td>nova-compute updates, scheduler reads</td></tr>
+    <tr><td>Neutron</td><td>L2/L3 networking</td><td><code>/v2.0/networks</code>, <code>/subnets</code>, <code>/ports</code>, <code>/routers</code></td><td>server -> DB -> ML2/plugin -> agents</td></tr>
+    <tr><td>Neutron</td><td>Security/floating IP</td><td><code>/security-groups</code>, <code>/floatingips</code></td><td>server -> DB -> agent flow/rule programming</td></tr>
+    <tr><td>Glance</td><td>Images</td><td><code>/v2/images</code>, <code>/v2/images/{id}/file</code></td><td>api -> DB metadata -> backend data</td></tr>
+    <tr><td>Cinder</td><td>Volumes/snapshots</td><td><code>/v3/{project_id}/volumes</code>, <code>/snapshots</code>, <code>/attachments</code></td><td>api -> scheduler -> volume driver/backend</td></tr>
+    <tr><td>Heat</td><td>Stacks</td><td><code>/v1/{project_id}/stacks</code>, <code>/resources</code>, <code>/events</code></td><td>api -> engine -> downstream OpenStack APIs</td></tr>
+    <tr><td>Swift</td><td>Objects</td><td><code>/v1/{account}/{container}/{object}</code></td><td>proxy -> rings -> storage node replicas</td></tr>
+    <tr><td>Octavia</td><td>Load balancers</td><td><code>/v2/lbaas/loadbalancers</code>, <code>/listeners</code>, <code>/pools</code></td><td>api -> worker -> amphora/Nova/Neutron</td></tr>
+    <tr><td>Barbican</td><td>Secrets</td><td><code>/v1/secrets</code>, <code>/containers</code>, <code>/orders</code></td><td>api -> worker/plugin -> crypto backend</td></tr>
+    <tr><td>Designate</td><td>DNS zones</td><td><code>/v2/zones</code>, <code>/recordsets</code></td><td>api -> central/worker -> DNS backend</td></tr>
+    <tr><td>Ironic</td><td>Bare metal nodes</td><td><code>/v1/nodes</code>, <code>/ports</code>, <code>/drivers</code></td><td>api -> conductor -> BMC/network/deploy ramdisk</td></tr>
+    <tr><td>Magnum</td><td>Clusters</td><td><code>/v1/clusters</code>, <code>/clustertemplates</code></td><td>api -> conductor -> Heat stack -> cloud resources</td></tr>
+  </table>
+</section>
+
+<section id="per-service-errors">
+  <h2 class="sec">Per-Service Error Paths <span class="tag">Trace Guide</span></h2>
+  <table class="mini">
+    <tr><th>Symptom</th><th>Likely path</th><th>First logs/configs</th><th>Template knobs</th></tr>
+    <tr><td>VM goes ERROR during boot</td><td>nova-api -> scheduler -> conductor -> compute -> neutron/glance/cinder/libvirt</td><td>nova-api, nova-conductor, nova-scheduler, nova-compute</td><td><code>nova.conf.j2</code>, virt type, placement URL, neutron URL</td></tr>
+    <tr><td>No valid host</td><td>nova-scheduler -> placement allocations/inventory</td><td>nova-scheduler, placement-api, nova-compute resource tracker</td><td>placement endpoint, compute filters, reserved resources</td></tr>
+    <tr><td>Port remains DOWN</td><td>nova-compute -> neutron-server -> ML2 -> agent</td><td>neutron-server, neutron agent, openvswitch/linuxbridge logs</td><td>ML2 drivers, tunnel interface, bridge mappings</td></tr>
+    <tr><td>Metadata unavailable</td><td>VM -> metadata agent/proxy -> neutron -> nova metadata</td><td>neutron-metadata-agent, nova-api metadata, router namespace</td><td><code>metadata_secret</code>, nova metadata host/port</td></tr>
+    <tr><td>Image upload fails</td><td>glance-api -> backend</td><td>glance-api, backend logs/Ceph status</td><td>glance backend vars, Ceph pool/keyring, Swift/Cinder config</td></tr>
+    <tr><td>Volume attach fails</td><td>nova -> cinder-api -> cinder-volume -> backend -> os-brick</td><td>cinder-api, cinder-volume, nova-compute</td><td>cinder backend stanza, target helper, Ceph/iSCSI/NFS vars</td></tr>
+    <tr><td>Horizon login fails</td><td>browser -> horizon -> keystone</td><td>horizon, keystone, memcached</td><td>Keystone URL, WEBSSO/session/cache/TLS settings</td></tr>
+    <tr><td>Stack rolls back</td><td>heat-engine -> downstream services</td><td>heat-engine events, failed service logs</td><td>Heat trustee/domain vars, endpoint catalog</td></tr>
+    <tr><td>LB stuck PENDING</td><td>octavia-api -> worker -> Nova/Neutron/Glance/Barbican -> amphora heartbeat</td><td>octavia-worker, health-manager, nova, neutron</td><td>amp image/flavor/network, cert manager, mgmt network</td></tr>
+    <tr><td>Baremetal deploy timeout</td><td>ironic-api -> conductor -> BMC/PXE/DHCP/Glance/Neutron</td><td>ironic-conductor, inspector, dnsmasq, tftp/http</td><td>hardware types, deploy interface, cleaning/provision networks</td></tr>
+  </table>
+</section>
+
+<section id="template-reading-map">
+  <h2 class="sec">Template Reading Map <span class="tag">How To Learn It</span></h2>
+  <div class="wire">For any service:
+1. open roles/&lt;service&gt;/defaults/main.yml       -> discover defaults and service dict
+2. open roles/&lt;service&gt;/tasks/config.yml        -> see which templates render and when
+3. open roles/&lt;service&gt;/templates/*.j2          -> see variables, conditionals, filters
+4. open ansible/group_vars/all.yml              -> see derived URLs, ports, endpoints
+5. open /etc/kolla/globals.yml + passwords.yml  -> see operator overrides and secrets
+6. inspect /etc/kolla/&lt;container&gt;/config.json   -> see final in-container destinations
+7. inspect rendered service config              -> deployment-exact truth
+8. inspect haproxy.cfg                          -> exact frontend/backend endpoint mapping</div>
+  <table class="mini">
+    <tr><th>Question</th><th>Look here</th></tr>
+    <tr><td>Why was this container rendered on this host?</td><td>service dict + <code>select_services_enabled_and_mapped_to_host</code> + inventory groups</td></tr>
+    <tr><td>Where did this endpoint URL come from?</td><td><code>group_vars/all.yml</code> derived URL vars and <code>put_address_in_context</code></td></tr>
+    <tr><td>Why did the container restart?</td><td><code>tasks/config.yml</code> changed result and role handlers</td></tr>
+    <tr><td>Why did custom config override a value?</td><td><code>merge_configs</code> order: base template, global custom, service custom, host custom</td></tr>
+    <tr><td>Why is a service returning 503?</td><td>HAProxy backend health, container health, API bind address/port, TLS config</td></tr>
+  </table>
+</section>
+<section id="coverage-boundary">
+  <h2 class="sec">Coverage Boundary <span class="tag">Honest Scope</span></h2>
+  <p>No single static page can teach every Jinja2 template, every REST route, every driver branch, and every failure path across OpenStack. This page is a compact architecture map; deployment-exact truth comes from rendered <code>/etc/kolla/&lt;service&gt;/</code>, generated <code>haproxy.cfg</code>, role <code>templates/</code>, role <code>tasks/</code>, and service logs.</p>
+</section>
+<section id="service-connection">
+  <h2 class="sec">Service Interconnects <span class="tag">Dependencies</span></h2>
+  <p>Every service-to-service connection is established through Jinja2-rendered URLs and credentials. Here's the full dependency map:</p>
+
+  <table>
+    <tr><th>Service</th><th>Depends On</th><th>Config Key</th><th>Variable</th></tr>
+    <tr><td><span class="svc nova">nova</span></td><td><span class="svc neutron">neutron</span></td><td><code>[neutron] url</code></td><td><code>neutron_url</code></td></tr>
+    <tr><td><span class="svc nova">nova</span></td><td><span class="svc glance">glance</span></td><td><code>[glance] api_servers</code></td><td><code>glance_internal_endpoint</code></td></tr>
+    <tr><td><span class="svc nova">nova</span></td><td><span class="svc cinder">cinder</span></td><td><code>[cinder] os_region_name</code></td><td><code>openstack_region_name</code></td></tr>
+    <tr><td><span class="svc nova">nova</span></td><td><span class="svc keystone">keystone</span></td><td><code>[keystone_authtoken]</code></td><td><code>keystone_internal_url</code></td></tr>
+    <tr><td><span class="svc neutron">neutron</span></td><td><span class="svc nova">nova</span></td><td><code>[nova] auth_url</code></td><td><code>nova_admin_url</code></td></tr>
+    <tr><td><span class="svc neutron">neutron</span></td><td><span class="svc keystone">keystone</span></td><td><code>[keystone_authtoken]</code></td><td><code>keystone_internal_url</code></td></tr>
+    <tr><td><span class="svc cinder">cinder</span></td><td><span class="svc keystone">keystone</span></td><td><code>[keystone_authtoken]</code></td><td><code>keystone_internal_url</code></td></tr>
+    <tr><td><span class="svc glance">glance</span></td><td><span class="svc keystone">keystone</span></td><td><code>[keystone_authtoken]</code></td><td><code>keystone_internal_url</code></td></tr>
+    <tr><td><span class="svc heat">heat</span></td><td><span class="svc keystone">keystone</span></td><td><code>[trustee]</code></td><td><code>keystone_admin_url</code></td></tr>
+    <tr><td><span class="svc horizon">horizon</span></td><td><span class="svc keystone">keystone</span></td><td><code>OPENSTACK_KEYSTONE_URL</code></td><td><code>keystone_internal_url</code></td></tr>
+    <tr><td><span class="svc neutron">octavia</span></td><td><span class="svc nova">nova</span></td><td><code>[service_auth]</code></td><td><code>nova_internal_url</code></td></tr>
+    <tr><td><span class="svc neutron">octavia</span></td><td><span class="svc neutron">neutron</span></td><td><code>[networking]</code></td><td><code>neutron_url</code></td></tr>
+  </table>
+
+  <div class="alert tip"><p><strong>All URLs flow from one place:</strong> <code>kolla_internal_vip_address</code> (or <code>kolla_internal_fqdn</code>) is the single source of truth. All <code>*_internal_url</code> variables are derived from it in <code>group_vars/all.yml</code>. Change the VIP â†’ all service configs regenerate correctly on next deploy.</p></div>
+</section>
+
+<!-- CONTAINER CONFIG FLOW -->
+<section id="container-config">
+  <h2 class="sec">Container Config Flow <span class="tag">Runtime</span></h2>
+  <p>Kolla containers use a startup script that processes <code>config.json</code> before launching the service:</p>
+
+  <div class="pipe">
+    <div class="pipe-step"><div class="pipe-num">1</div><div class="pipe-content"><strong>Docker starts container</strong><p>Bind mounts <code>/etc/kolla/&lt;svc&gt;/</code> â†’ <code>/var/lib/kolla/config_files/</code> (staging dir inside container)</p></div></div>
+    <div class="pipe-step"><div class="pipe-num">2</div><div class="pipe-content"><strong>Kolla start script runs</strong><p><code>/usr/local/bin/kolla_start</code> reads <code>config.json</code>. Copies config files from staging dir to final locations (e.g. <code>/etc/nova/nova.conf</code>), sets ownership and permissions.</p></div></div>
+    <div class="pipe-step"><div class="pipe-num g">3</div><div class="pipe-content"><strong>Service process launches</strong><p>The <code>command</code> from <code>config.json</code> is exec'd. Service reads its config from standard paths.</p></div></div>
+    <div class="pipe-step"><div class="pipe-num g">4</div><div class="pipe-content"><strong>Log output</strong><p>Services write to <code>/var/log/kolla/&lt;svc&gt;/</code>. This path is bind-mounted to the host, so logs are accessible without entering the container.</p></div></div>
+  </div>
+
+  <div class="file-label">kolla_start â€” what it does with config.json</div>
+  <pre><span class="cm"># Pseudo-code of kolla_start behavior</span>
+<span class="kw">for</span> config_file <span class="op">in</span> config[<span class="str">"config_files"</span>]:
+    shutil.copy(
+        <span class="str">"/var/lib/kolla/config_files/"</span> + config_file[<span class="str">"source"</span>],
+        config_file[<span class="str">"dest"</span>]
+    )
+    os.chown(config_file[<span class="str">"dest"</span>], config_file[<span class="str">"owner"</span>])
+    os.chmod(config_file[<span class="str">"dest"</span>], config_file[<span class="str">"perm"</span>])
+
+<span class="kw">for</span> perm <span class="op">in</span> config[<span class="str">"permissions"</span>]:
+    set_permissions(perm[<span class="str">"path"</span>], perm[<span class="str">"owner"</span>], perm.get(<span class="str">"recurse"</span>))
+
+exec(config[<span class="str">"command"</span>])</pre>
+</section>
+
+<!-- NETWORKING MODEL -->
+<section id="networking-model">
+  <h2 class="sec">Network Interface Model <span class="tag">Interfaces</span></h2>
+  <p>Kolla uses separate network interfaces for different traffic types. Jinja2 templates reference the correct address per role:</p>
+
+  <table>
+    <tr><th>Variable</th><th>Interface</th><th>Used For</th><th>Example Template Usage</th></tr>
+    <tr><td><code>api_interface</code></td><td>e.g. <code>eth0</code></td><td>OpenStack API traffic, management</td><td><code>bind_host = {{ api_interface_address }}</code></td></tr>
+    <tr><td><code>tunnel_interface</code></td><td>e.g. <code>eth1</code></td><td>VXLAN overlay tunnel traffic</td><td><code>local_ip = {{ tunnel_interface_address }}</code></td></tr>
+    <tr><td><code>neutron_external_interface</code></td><td>e.g. <code>eth2</code></td><td>Provider/external network bridge</td><td><code>bridge_mappings = physnet1:eth2</code></td></tr>
+    <tr><td><code>storage_interface</code></td><td>e.g. <code>eth3</code></td><td>Ceph, iSCSI storage traffic</td><td><code>cluster_addr = {{ storage_interface_address }}</code></td></tr>
+    <tr><td><code>migration_interface</code></td><td>e.g. <code>eth0</code></td><td>Nova live migration</td><td><code>my_ip = {{ migration_interface_address }}</code></td></tr>
+  </table>
+
+  <div class="alert info"><p><strong>How addresses are resolved in templates:</strong> <code>api_interface_address</code> is defined as <code>hostvars[inventory_hostname]['ansible_' + api_interface]['ipv4']['address']</code> in <code>group_vars/all.yml</code>. Ansible gathers this from the host's network interfaces automatically â€” no manual IP entry needed.</p></div>
+</section>
+
+<!-- CUSTOM CONFIG -->
+<section id="custom-config">
+  <h2 class="sec">Custom Config Merging <span class="tag">Extensibility</span></h2>
+  <p>The <code>merge_configs</code> action plugin is Kolla's extensibility system. You never need to fork templates.</p>
+
+  <h3>Merge Priority (lowest â†’ highest)</h3>
+  <div class="pipe">
+    <div class="pipe-step"><div class="pipe-num p">1</div><div class="pipe-content"><strong>Role Jinja2 template</strong><p><code>roles/nova/templates/nova.conf.j2</code> â€” base config</p></div></div>
+    <div class="pipe-step"><div class="pipe-num">2</div><div class="pipe-content"><strong>Global custom</strong><p><code>{{ node_custom_config }}/nova.conf</code> â€” applies to all nova containers everywhere</p></div></div>
+    <div class="pipe-step"><div class="pipe-num">3</div><div class="pipe-content"><strong>Service-scoped custom</strong><p><code>{{ node_custom_config }}/nova/nova.conf</code> â€” applies to all nova containers</p></div></div>
+    <div class="pipe-step"><div class="pipe-num g">4</div><div class="pipe-content"><strong>Host-scoped custom</strong><p><code>{{ node_custom_config }}/nova/{{ inventory_hostname }}/nova.conf</code> â€” applies only to this host</p></div></div>
+  </div>
+
+  <h3>Example: Adding a custom nova.conf section</h3>
+  <pre><span class="cm"># /etc/kolla/config/nova/nova.conf</span>
+<span class="cm"># This gets merged ON TOP of the rendered Jinja2 template</span>
+[DEFAULT]
+debug = true
+
+[libvirt]
+cpu_mode = host-passthrough
+hw_machine_type = x86_64=q35</pre>
+
+  <div class="alert tip"><p><strong>Per-host configs:</strong> Put a file at <code>node_custom_config/nova/compute-01.example.com/nova.conf</code> and only that compute node gets those settings. All other nodes get the default. Extremely powerful for heterogeneous hardware.</p></div>
+
+  <h3>Custom Jinja2 in custom config files</h3>
+  <p>Custom config files dropped in <code>node_custom_config</code> are <em>also</em> Jinja2-rendered before merging. You can use any template variable:</p>
+  <pre><span class="cm"># node_custom_config/nova/nova.conf â€” this IS Jinja2!</span>
+[DEFAULT]
+my_ip = <span class="kw">{{</span> <span class="var">api_interface_address</span> <span class="kw">}}</span>  <span class="cm">{# works! #}</span></pre>
+</section>
+
+<!-- FOOTER -->
+<div style="border-top:1px solid var(--border);padding-top:32px;margin-top:32px;color:var(--text3);font-size:12px;font-family:var(--mono)">
+  <p>Kolla-Ansible Architecture Reference Â· Rendered for OpenStack 2024.x series Â· All template paths relative to kolla-ansible repository root</p>
+</div>
+
+</main>
+</div>
+
+<script>
+// Active nav link on scroll
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('nav ul li a');
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      navLinks.forEach(l => l.classList.remove('active'));
+      const active = document.querySelector(`nav a[href="#${e.target.id}"]`);
+      if (active) active.classList.add('active');
+    }
+  });
+}, { rootMargin: '-20% 0px -70% 0px' });
+sections.forEach(s => observer.observe(s));
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
